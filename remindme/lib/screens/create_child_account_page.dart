@@ -9,6 +9,7 @@ class CreateChildAccountPage extends StatefulWidget {
 
 class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
   final _formKey = GlobalKey<FormState>();
+  final _passwordFocus = FocusNode();
   final _nameController = TextEditingController();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -17,7 +18,14 @@ class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
   bool _obscureConfirmPassword = true;
 
   @override
+  void initState() {
+    super.initState();
+    _passwordFocus.addListener(() => setState(() {}));
+  }
+
+  @override
   void dispose() {
+    _passwordFocus.dispose();
     _nameController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
@@ -33,7 +41,7 @@ class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
   String? _validatePassword(String? value) {
     final requiredError = _validateRequired(value, 'Password');
     if (requiredError != null) return requiredError;
-    if (value!.length < 8) return 'Use at least 8 characters';
+    if (value!.length <= 8) return 'Use more than 8 characters';
     if (!value.contains(RegExp(r'[A-Z]'))) {
       return 'Include at least one uppercase letter';
     }
@@ -97,7 +105,11 @@ class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
                   prefixIcon: Icon(Icons.badge_outlined),
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) => _validateRequired(value, 'Full name'),
+                validator: (value) {
+                  final error = _validateRequired(value, 'Full name');
+                  if (error != null) return error;
+                  return value!.trim().length < 2 ? 'Enter at least two characters' : null;
+                },
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -115,6 +127,7 @@ class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _passwordController,
+                focusNode: _passwordFocus,
                 obscureText: _obscurePassword,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
@@ -135,15 +148,15 @@ class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 8),
-              _buildPasswordRequirement(
-                'At least 8 characters',
-                _passwordController.text.length >= 8,
+              if (_passwordFocus.hasFocus) _buildPasswordRequirement(
+                'More than 8 characters',
+                _passwordController.text.length > 8,
               ),
-              _buildPasswordRequirement(
+              if (_passwordFocus.hasFocus) _buildPasswordRequirement(
                 'At least one uppercase letter',
                 _passwordController.text.contains(RegExp(r'[A-Z]')),
               ),
-              _buildPasswordRequirement(
+              if (_passwordFocus.hasFocus) _buildPasswordRequirement(
                 'At least one number',
                 _passwordController.text.contains(RegExp(r'[0-9]')),
               ),
