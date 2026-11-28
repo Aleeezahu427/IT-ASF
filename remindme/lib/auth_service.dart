@@ -11,6 +11,7 @@ class AuthService {
     required String email,
     required String password,
     required String accountType,
+    String? username,
   }) async {
     if (accountType != 'parent' && accountType != 'independent') {
       throw ArgumentError.value(accountType, 'accountType');
@@ -32,6 +33,7 @@ class AuthService {
       await _db.collection('users').doc(user.uid).set({
         'name': name.trim(),
         'email': email.trim().toLowerCase(),
+        if (username != null) 'username': username.trim(),
         'role': accountType,
         'createdAt': FieldValue.serverTimestamp(),
       });
