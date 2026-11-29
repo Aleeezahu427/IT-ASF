@@ -1,6 +1,7 @@
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -209,27 +210,104 @@ class AuthService {
 
   // Add a child profile under the signed-in parent
   Future<void> addChild({
-    required String name,
-    required String username,
-  }) async {
-    final parent = _auth.currentUser;
+  required String name,
+  required String username,
+  required String password,
+}) async {
+  final parent = _auth.currentUser;
 
-    if (parent == null) {
-      throw Exception('You must be logged in to add a child.');
+  if (parent == null) {
+    throw Exception('You must be logged in to add a child.');
+  }
+
+  final normalizedUsername = username.trim().toLowerCase();
+
+  if (normalizedUsername.isEmpty) {
+    throw ArgumentError('Username cannot be empty.');
+  }
+
+  if (password.length < 8) {
+    throw ArgumentError('Password must be at least 8 characters.');
+  }
+
+  // Check whether this username is already being used.
+  final usernameRef =
+      _db.collection('usernames').doc(normalizedUsername);
+
+  final usernameSnapshot = await usernameRef.get();
+
+  if (usernameSnapshot.exists) {
+    throw StateError('That username is already taken.');
+  }
+
+  // Create a separate Firebase App so the parent stays logged in.
+  final childAppName =
+      'childAccount_${DateTime.now().microsecondsSinceEpoch}';
+
+  final childApp = await Firebase.initializeApp(
+    name: childAppName,
+    options: Firebase.app().options,
+  );
+
+  try {
+    final childAuth = FirebaseAuth.instanceFor(app: childApp);
+
+    // Firebase Email/Password requires an email.
+    // The child never needs to see or use this email.
+    final childEmail =
+        '$normalizedUsername@children.remindme.invalid';
+
+    final credential = await childAuth.createUserWithEmailAndPassword(
+      email: childEmail,
+      password: password,
+    );
+
+    final child = credential.user;
+
+    if (child == null) {
+      throw Exception('Child account creation failed.');
     }
 
+    await child.updateDisplayName(name.trim());
+
+    // Save the child's profile under the parent's account.
     await _db
         .collection('users')
         .doc(parent.uid)
         .collection('children')
-        .add({
+        .doc(child.uid)
+        .set({
       'name': name.trim(),
-      'username': username.trim().toLowerCase(),
+      'username': normalizedUsername,
       'role': 'child',
       'parentUid': parent.uid,
+      'authUid': child.uid,
       'createdAt': FieldValue.serverTimestamp(),
     });
+
+    // Create a lookup record for the child's username.
+    await usernameRef.set({
+      'uid': child.uid,
+      'parentUid': parent.uid,
+      'role': 'child',
+    });
+  } catch (error) {
+    // If the Firestore setup fails after creating the Firebase
+    // account, remove the newly-created child account.
+    try {
+      await FirebaseAuth.instanceFor(app: childApp)
+          .currentUser
+          ?.delete();
+    } catch (_) {
+      // Keep the original error.
+    }
+
+    rethrow;
+  } finally {
+    // Close the temporary Firebase app.
+    await childApp.delete();
   }
+}
 
   // Send a password reset email
   Future<void> resetPassword(String email) async {

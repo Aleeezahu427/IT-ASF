@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../auth_service.dart';
 
 class CreateChildAccountPage extends StatefulWidget {
   const CreateChildAccountPage({super.key});
@@ -43,25 +44,54 @@ class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
     return null;
   }
 
-  void _showFirebaseNotice() {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Firebase setup is still needed'),
-        content: const Text(
-          'This form is ready, but the child account has not been saved. '
-          'We still need to connect unique usernames and child passwords '
-          'to Firebase authentication.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
-          ),
-        ],
+Future<void> _createChildAccount() async {
+  if (!_formKey.currentState!.validate()) {
+    return;
+  }
+
+  try {
+    await AuthService().addChild(
+      name: _nameController.text.trim(),
+      username: _usernameController.text.trim(),
+      password: _passwordController.text,
+    );
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Child account created successfully.'),
       ),
     );
-  }
+
+    Navigator.pop(context);
+  } on StateError catch (error) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(error.message),
+      ),
+    );
+  } on ArgumentError catch (error) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(error.message ?? 'Invalid account information.'),
+      ),
+    );
+  } catch (error) {
+  if (!mounted) return;
+
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text('Child account error: $error'),
+      duration: const Duration(seconds: 8),
+    ),
+  );
+}
+}
 
   @override
   Widget build(BuildContext context) {
@@ -180,11 +210,7 @@ class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
               ),
               const SizedBox(height: 24),
               FilledButton(
-                onPressed: () {
-                  if (_formKey.currentState!.validate()) {
-                    _showFirebaseNotice();
-                  }
-                },
+                onPressed: _createChildAccount,
                 style: FilledButton.styleFrom(
                   backgroundColor: primary,
                   padding: const EdgeInsets.symmetric(vertical: 16),
