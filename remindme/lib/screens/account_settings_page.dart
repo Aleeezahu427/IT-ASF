@@ -1,35 +1,18 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import '../app_theme.dart';
 import '../auth_service.dart';
 import 'account_type_selection_page.dart';
 
 class AccountSettingsPage extends StatefulWidget {
-  const AccountSettingsPage({super.key, required this.name});
-
-  final String name;
+  const AccountSettingsPage({super.key});
 
   @override
   State<AccountSettingsPage> createState() => _AccountSettingsPageState();
 }
 
 class _AccountSettingsPageState extends State<AccountSettingsPage> {
-  final _nameFormKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
   bool _isBusy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController.text = widget.name;
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
-  }
 
   String? _validateRequired(String? value, String label) {
     if (value == null || value.trim().isEmpty) return '$label is required';
@@ -47,38 +30,6 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
       return 'Include at least one number';
     }
     return null;
-  }
-
-  String _capitalizeFirstLetter(String value) {
-    final trimmed = value.trim();
-    return '${trimmed[0].toUpperCase()}${trimmed.substring(1)}';
-  }
-
-  Future<void> _saveName() async {
-    if (!_nameFormKey.currentState!.validate()) return;
-
-    final name = _capitalizeFirstLetter(_nameController.text);
-    setState(() => _isBusy = true);
-    try {
-      await AuthService().updateName(name: name);
-      if (!mounted) return;
-      Navigator.of(context).pop(name);
-    } on FirebaseAuthException catch (error) {
-      _showError('Could not update your name', error);
-    } catch (error) {
-      _showError('Could not update your name', error);
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
-    }
-  }
-
-  Future<void> _selectPalette(AppPalette? palette) async {
-    if (palette == null) return;
-    try {
-      await AppThemeSettings.select(palette);
-    } catch (error) {
-      _showError('Could not save the app theme', error);
-    }
   }
 
   Future<List<String>?> _requestPasswordChange() {
@@ -204,70 +155,6 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            const Text(
-              'Profile',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            Form(
-              key: _nameFormKey,
-              child: TextFormField(
-                controller: _nameController,
-                enabled: !_isBusy,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Name',
-                  prefixIcon: Icon(Icons.badge_outlined),
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) => _validateRequired(value, 'Name'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: _isBusy ? null : _saveName,
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-              ),
-              icon: const Icon(Icons.save_outlined),
-              label: const Text('Save name'),
-            ),
-            const SizedBox(height: 24),
-            const Text(
-              'Appearance',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            ValueListenableBuilder<AppPalette>(
-              valueListenable: AppThemeSettings.selectedPalette,
-              builder: (context, selectedPalette, _) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.palette_outlined),
-                title: const Text('Color theme'),
-                trailing: DropdownButtonHideUnderline(
-                  child: DropdownButton<AppPalette>(
-                    value: selectedPalette,
-                    items: AppPalette.values.map((palette) {
-                      return DropdownMenuItem<AppPalette>(
-                        value: palette,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CircleAvatar(
-                              radius: 9,
-                              backgroundColor: palette.seedColor,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(palette.label),
-                          ],
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: _isBusy ? null : _selectPalette,
-                  ),
-                ),
-              ),
-            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.lock_outline),

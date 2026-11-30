@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
 import '../auth_service.dart';
@@ -41,9 +40,11 @@ class _ManageChildAccountsPageState extends State<ManageChildAccountsPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete child account?'),
+        title: const Text('Remove child account?'),
         content: Text(
-          'Delete $childName and remove its sign-in account? This cannot be undone.',
+          'Remove $childName from this app? Their Firebase sign-in account '
+          'cannot be deleted on the Spark plan, and the username will remain '
+          'reserved.',
         ),
         actions: [
           TextButton(
@@ -65,8 +66,8 @@ class _ManageChildAccountsPageState extends State<ManageChildAccountsPage> {
     await _runChildAction(
       childUid,
       () => AuthService().deleteChildAccount(childUid: childUid),
-      successMessage: 'Child account deleted.',
-      failureMessage: 'Could not delete child account',
+      successMessage: 'Account successfully deleted from the app.',
+      failureMessage: 'Could not remove child app access',
     );
   }
 
@@ -80,22 +81,27 @@ class _ManageChildAccountsPageState extends State<ManageChildAccountsPage> {
     try {
       await action();
       if (!mounted) return;
-      _showMessage(successMessage);
-    } on FirebaseFunctionsException catch (error) {
-      if (!mounted) return;
-      _showMessage(error.message ?? '$failureMessage (${error.code}).');
+      _showMessage(successMessage, backgroundColor: Colors.green.shade700);
     } catch (error) {
       if (!mounted) return;
-      _showMessage('$failureMessage: $error');
+      _showMessage(
+        '$failureMessage: $error',
+        backgroundColor: Theme.of(context).colorScheme.error,
+      );
     } finally {
       if (mounted) setState(() => _busyChildUid = null);
     }
   }
 
-  void _showMessage(String message) {
+  void _showMessage(String message, {required Color backgroundColor}) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(
+        SnackBar(
+          backgroundColor: backgroundColor,
+          content: Text(message, style: const TextStyle(color: Colors.white)),
+        ),
+      );
   }
 
   @override
@@ -178,7 +184,7 @@ class _ManageChildAccountsPageState extends State<ManageChildAccountsPage> {
                               icon: const Icon(Icons.edit_outlined),
                             ),
                             IconButton(
-                              tooltip: 'Delete account',
+                              tooltip: 'Remove account access',
                               onPressed: () =>
                                   _deleteAccount(child.id, childName),
                               color: Theme.of(context).colorScheme.error,

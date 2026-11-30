@@ -1,6 +1,13 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../auth_service.dart';
+import '../app_theme.dart';
+import '../widgets/parent_child_selector.dart';
+import '../widgets/profile_editor_card.dart';
 import 'account_type_selection_page.dart';
 import 'account_settings_page.dart';
 import 'create_child_account_page.dart';
@@ -17,26 +24,83 @@ class ParentHomePage extends StatefulWidget {
 
 class _ParentHomePageState extends State<ParentHomePage> {
   int _tab = 0;
-  String _child = 'Alex';
-  bool _approved = false;
   late String _name;
-  final List<String> _assigned = [];
+  final List<ParentChildAccount> _children = [];
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+  _childrenSubscription;
+  String? _selectedChildUid;
+  String? _childrenError;
+  bool _childrenLoading = false;
   final _pages = ['Home', 'Tasks', 'Routines', 'Rewards', 'Profile'];
 
   @override
   void initState() {
     super.initState();
     _name = widget.name;
+    if (!widget.demoMode) _listenForChildren();
+  }
+
+  @override
+  void dispose() {
+    _childrenSubscription?.cancel();
+    super.dispose();
+  }
+
+  void _listenForChildren() {
+    _childrenLoading = true;
+    try {
+      _childrenSubscription = AuthService().watchChildAccounts().listen(
+        (snapshot) {
+          if (!mounted) return;
+          final children = snapshot.docs
+              .map((document) => ParentChildAccount.fromData(
+                    document.id,
+                    document.data(),
+                  ))
+              .toList();
+          setState(() {
+            _children
+              ..clear()
+              ..addAll(children);
+            _childrenLoading = false;
+            _childrenError = null;
+            if (!_children.any((child) => child.id == _selectedChildUid)) {
+              _selectedChildUid = null;
+            }
+          });
+        },
+        onError: (Object error) {
+          if (!mounted) return;
+          setState(() {
+            _childrenLoading = false;
+            _childrenError = error.toString();
+          });
+        },
+      );
+    } catch (error) {
+      _childrenLoading = false;
+      _childrenError = error.toString();
+    }
+  }
+
+  ParentChildAccount? get _selectedChild {
+    if (_children.isEmpty) return null;
+    for (final child in _children) {
+      if (child.id == _selectedChildUid) return child;
+    }
+    return _children.first;
+  }
+
+  void _selectChild(ParentChildAccount child) {
+    setState(() => _selectedChildUid = child.id);
   }
 
   Future<void> _openAccountSettings() async {
-    final updatedName = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(
-        builder: (_) => AccountSettingsPage(name: _name),
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const AccountSettingsPage(),
       ),
     );
-    if (!mounted || updatedName == null) return;
-    setState(() => _name = updatedName);
   }
 
   void _createChildAccount() {
@@ -55,28 +119,16 @@ class _ParentHomePageState extends State<ParentHomePage> {
     );
   }
 
-  Future<void> _assignTask() async {
-    final controller = TextEditingController();
-    final form = GlobalKey<FormState>();
-    final recipient = _child;
-    final title = await showDialog<String>(context: context, builder: (context) => AlertDialog(
-      title: Text('Assign a task to $recipient'),
-      content: Form(key: form, child: TextFormField(
-        controller: controller,
-        autofocus: true,
-        maxLength: 60,
-        decoration: const InputDecoration(labelText: 'Task title', hintText: 'e.g. Read for 15 minutes'),
-        validator: (value) => value == null || value.trim().isEmpty ? 'Enter a task title' : null,
-      )),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: () { if (form.currentState!.validate()) Navigator.pop(context, controller.text.trim()); }, child: const Text('Assign task')),
-      ],
-    ));
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    controller.dispose();
-    if (!mounted || title == null) return;
-    setState(() => _assigned.add('$recipient: $title'));
+  Future<void> _selectPalette(AppPalette? palette) async {
+    if (palette == null) return;
+    try {
+      await AppThemeSettings.select(palette);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save the app theme: $error')),
+      );
+    }
   }
 
   Future<void> _logout() async {
@@ -103,59 +155,18 @@ class _ParentHomePageState extends State<ParentHomePage> {
   @override
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
+    final selectedChild = _selectedChild;
     return Scaffold(
     backgroundColor: const Color(0xFFF2F7F6),
     appBar: AppBar(backgroundColor: const Color(0xFFF2F7F6), title: const Text('RemindMe', style: TextStyle(fontWeight: FontWeight.bold))),
-    body: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: _tab == 0 ? [
-      Text('Hi, $_name! 👋', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-      const Text('A little support makes a big difference.'),
-      const SizedBox(height: 22),
-      const Text('Your family', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 10),
-      Wrap(spacing: 10, children: ['Alex', 'Sam'].map((name) => ChoiceChip(label: Text(name), avatar: const Icon(Icons.face), selected: _child == name, onSelected: (_) => setState(() => _child = name))).toList()),
-      const SizedBox(height: 16),
-      _card(color: primary, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('$_child’s day', style: const TextStyle(color: Colors.white, fontSize: 20)),
-        const SizedBox(height: 12),
-        Text(_child == 'Alex' ? '6/10 tasks completed' : '3/5 tasks completed', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 24)),
-        const SizedBox(height: 14),
-        const LinearProgressIndicator(value: .6, minHeight: 10, color: Color(0xFFB9F1DB), backgroundColor: Color(0xFF0C5C52)),
-        const SizedBox(height: 12),
-        Text(_child == 'Alex' ? '60% finished • 70 points' : '60% finished • 40 points', style: const TextStyle(color: Colors.white)),
-      ])),
-      const SizedBox(height: 18),
-      FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: primary, padding: const EdgeInsets.all(16)), onPressed: widget.demoMode ? _assignTask : null, icon: const Icon(Icons.add), label: const Text('Create task')),
-      const SizedBox(height: 20),
-      const Text('Coming up', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 10),
-      _card(child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.menu_book_outlined, color: primary), title: Text(_child == 'Alex' ? 'Finish homework' : 'Reading time'), subtitle: Text('$_child • Due in 20 min'))),
-      if (_assigned.isNotEmpty) ...[
-        const SizedBox(height: 18),
-        const Text('Assigned in this demo', style: TextStyle(fontWeight: FontWeight.bold)),
-        ..._assigned.map((title) => ListTile(leading: const Icon(Icons.check_circle_outline), title: Text(title))),
-      ],
-      const SizedBox(height: 20),
-      const Text('Needs your attention', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 10),
-      _card(color: const Color(0xFFFFF1D8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Icon(Icons.card_giftcard_outlined, color: Color(0xFF906100)),
-        const SizedBox(height: 10),
-        const Text('Sam requested screen time', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-        const Text('Previously earned reward • Ready for review'),
-        const SizedBox(height: 12),
-        FilledButton(onPressed: !widget.demoMode || _approved ? null : () => setState(() => _approved = true), child: Text(_approved ? 'Approved in demo' : 'Approve reward')),
-      ])),
-      const SizedBox(height: 20),
-      const Text('Recent activity', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-      ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.task_alt, color: primary), title: const Text('Alex packed their school bag'), subtitle: const Text('Sample activity • +10 points')),
-    ] : _tab == 4 ? [
-      const Text('Profile', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 24),
-      _card(child: Column(children: [
-        const CircleAvatar(radius: 32, child: Icon(Icons.person_outline, size: 36)),
-        const SizedBox(height: 12),
-        Text(_name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-      ])),
+    body: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: _tab == 0
+      ? _homeContent(primary, selectedChild)
+      : _tab == 4 ? [
+      ProfileEditorCard(
+        initialName: _name,
+        onNameChanged: (name) => setState(() => _name = name),
+        demoMode: widget.demoMode,
+      ),
       if (!widget.demoMode) ...[
         const SizedBox(height: 24),
         const Padding(
@@ -180,12 +191,54 @@ class _ParentHomePageState extends State<ParentHomePage> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: Icon(Icons.manage_accounts_outlined, color: primary),
-          title: const Text('Manage accounts'),
+          title: const Text('Manage child accounts'),
           trailing: const Icon(Icons.chevron_right),
           onTap: _manageChildAccounts,
         ),
         const SizedBox(height: 24),
       ],
+      const Padding(
+        padding: EdgeInsets.only(left: 4, bottom: 10),
+        child: Text(
+          'App settings',
+          style: TextStyle(
+            color: Colors.black54,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      ValueListenableBuilder<AppPalette>(
+        valueListenable: AppThemeSettings.selectedPalette,
+        builder: (context, selectedPalette, _) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.palette_outlined, color: primary),
+          title: const Text('Color theme'),
+          trailing: DropdownButtonHideUnderline(
+            child: DropdownButton<AppPalette>(
+              value: selectedPalette,
+              items: AppPalette.values.map((palette) {
+                return DropdownMenuItem<AppPalette>(
+                  value: palette,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircleAvatar(
+                        radius: 9,
+                        backgroundColor: palette.seedColor,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(palette.label),
+                    ],
+                  ),
+                );
+              }).toList(),
+              onChanged: _selectPalette,
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 24),
       const Padding(
         padding: EdgeInsets.only(left: 4, bottom: 10),
         child: Text(
@@ -227,6 +280,99 @@ class _ParentHomePageState extends State<ParentHomePage> {
       NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
     ]),
     );
+  }
+
+  List<Widget> _homeContent(
+    Color primary,
+    ParentChildAccount? selectedChild,
+  ) {
+    return [
+      Text(
+        'Hi, $_name!',
+        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 22),
+      const Text(
+        'Your family',
+        style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 10),
+      if (_childrenLoading)
+        const Center(child: CircularProgressIndicator())
+      else if (_childrenError != null)
+        _card(child: Text('Could not load child accounts: $_childrenError'))
+      else if (_children.isEmpty)
+        _card(
+          child: const Text(
+            'No child accounts yet. Create a child account to see it here.',
+          ),
+        )
+      else
+        ParentChildSelector(
+          children: _children,
+          selectedChildId: selectedChild!.id,
+          onSelected: _selectChild,
+        ),
+      if (_childrenError == null && selectedChild != null) ...[
+        const SizedBox(height: 16),
+        _card(
+          color: primary,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${selectedChild.name}’s day',
+                style: const TextStyle(color: Colors.white, fontSize: 20),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Task progress will appear here.',
+                style: TextStyle(color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        const Text(
+          'Coming up',
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 10),
+        _card(
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.menu_book_outlined, color: primary),
+            title: const Text('Upcoming tasks will appear here.'),
+            subtitle: Text('Tasks for ${selectedChild.name} will appear here.'),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'Needs your attention',
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 10),
+        _card(
+          color: const Color(0xFFFFF1D8),
+          child: const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.card_giftcard_outlined, color: Color(0xFF906100)),
+            title: Text('Request status will appear here.'),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'Recent activity',
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.task_alt, color: primary),
+          title: Text('${selectedChild.name}’s activity'),
+          subtitle: const Text('Recent updates will appear here.'),
+        ),
+      ],
+    ];
   }
 
   Widget _card({required Widget child, Color color = Colors.white}) => Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)), child: child);

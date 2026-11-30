@@ -5,6 +5,7 @@ import 'account_settings_page.dart';
 import 'account_type_selection_page.dart';
 import 'child_home_page.dart';
 import 'parent_home_page.dart';
+import '../widgets/profile_editor_card.dart';
 
 class HomePage extends StatefulWidget {
   final User? user;
@@ -38,15 +39,30 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openAccountSettings() async {
-    final updatedName = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(
-        builder: (_) => AccountSettingsPage(
-          name: _displayName,
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const AccountSettingsPage()),
+    );
+  }
+
+  Future<void> _openProfile() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                ProfileEditorCard(
+                  initialName: _displayName,
+                  onNameChanged: (name) => setState(() => _displayName = name),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
-    if (!mounted || updatedName == null) return;
-    setState(() => _displayName = updatedName);
   }
 
   @override
@@ -62,6 +78,11 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         title: const Text('Home Page'),
         actions: [
+          IconButton(
+            tooltip: 'Edit profile',
+            icon: const Icon(Icons.person_outline),
+            onPressed: _openProfile,
+          ),
           IconButton(
             tooltip: 'Account settings',
             icon: const Icon(Icons.settings_outlined),

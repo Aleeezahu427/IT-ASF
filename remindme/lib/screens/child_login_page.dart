@@ -36,22 +36,16 @@ class _ChildLoginPageState extends State<ChildLoginPage> {
     setState(() => _isLoading = true);
     try {
       final username = _usernameController.text.trim();
-      final user = await AuthService().loginChild(
+      final session = await AuthService().loginChild(
         username: username,
         password: _passwordController.text,
       );
       if (!mounted) return;
 
-      final displayName = user.displayName?.trim();
       Navigator.of(context).pushAndRemoveUntil<void>(
         MaterialPageRoute<void>(
-          builder: (_) => HomePage(
-            user: user,
-            name: displayName == null || displayName.isEmpty
-                ? username
-                : displayName,
-            role: 'child',
-          ),
+          builder: (_) =>
+              HomePage(user: session.user, name: session.name, role: 'child'),
         ),
         (_) => false,
       );

@@ -1,10 +1,33 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 class AuthService {
   static const childEmailDomain = 'children.remindme.invalid';
+  static const profileAvatarIds = {
+    'person',
+    'child',
+    'male',
+    'female',
+    'cat',
+    'dog',
+    'star',
+    'rocket',
+    'robot',
+    'flower',
+    'music',
+    'ball',
+  };
+  static const profileAvatarBackgroundIds = {
+    'lavender',
+    'sky',
+    'mint',
+    'peach',
+    'rose',
+    'yellow',
+    'teal',
+    'slate',
+  };
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -71,7 +94,7 @@ class AuthService {
     );
   }
 
-  Future<User> loginChild({
+  Future<({User user, String name})> loginChild({
     required String username,
     required String password,
   }) async {
@@ -91,37 +114,162 @@ class AuthService {
       throw StateError('Authentication returned no child account.');
     }
 
+    late final String childName;
     try {
-      await _verifyChildUsername(normalizedUsername, user.uid);
+      childName = await _verifyChildUsername(normalizedUsername, user.uid);
     } catch (_) {
       await _auth.signOut();
       rethrow;
     }
 
-    return user;
+    return (user: user, name: childName);
   }
 
-  Future<String?> getCurrentChildUsername() async {
+  Future<String?> getCurrentChildProfileName() async {
+    final childAccount = await _currentChildAccount(_requireCurrentUser());
+    if (childAccount == null) return null;
+    final name = childAccount.profile['name'];
+    return name is String && name.trim().isNotEmpty
+        ? name.trim()
+        : childAccount.username;
+  }
+
+  Future<Map<String, dynamic>?> getCurrentProfileData() async {
     final user = _requireCurrentUser();
+    final userProfile = await _db.collection('users').doc(user.uid).get();
+    if (userProfile.exists) return userProfile.data();
+
+    final childAccount = await _currentChildAccount(user);
+    if (childAccount == null) {
+      throw StateError('Your profile could not be found.');
+    }
+    return childAccount.profile;
+  }
+
+  Future<void> updateCurrentProfileName({required String name}) async {
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty || trimmedName.length > 100) {
+      throw ArgumentError.value(
+        name,
+        'name',
+        'Name must be between 1 and 100 characters.',
+      );
+    }
+
+    final user = _requireCurrentUser();
+    final reference = await _currentProfileReference();
+    if (reference.path == 'users/${user.uid}') {
+      await updateName(name: trimmedName);
+    } else {
+      await reference.update({'name': trimmedName});
+    }
+  }
+
+  Future<void> updateCurrentProfileAvatar({
+    required String avatarId,
+    required String backgroundId,
+  }) async {
+    if (!profileAvatarIds.contains(avatarId)) {
+      throw ArgumentError.value(avatarId, 'avatarId', 'Unknown avatar.');
+    }
+    if (!profileAvatarBackgroundIds.contains(backgroundId)) {
+      throw ArgumentError.value(
+        backgroundId,
+        'backgroundId',
+        'Unknown profile avatar background.',
+      );
+    }
+
+    final reference = await _currentProfileReference();
+    await reference.update({
+      'avatarId': avatarId,
+      'avatarBackground': backgroundId,
+    });
+  }
+
+  Future<DocumentReference<Map<String, dynamic>>>
+  _currentProfileReference() async {
+    final user = _requireCurrentUser();
+    final userProfile = _db.collection('users').doc(user.uid);
+    final userProfileSnapshot = await userProfile.get();
+    if (userProfileSnapshot.exists) return userProfile;
+
+    final childAccount = await _currentChildAccount(user);
+    if (childAccount == null) {
+      throw StateError('Your profile could not be found.');
+    }
+
+    return _db
+        .collection('users')
+        .doc(childAccount.parentUid)
+        .collection('children')
+        .doc(user.uid);
+  }
+
+  Future<({String username, String parentUid, Map<String, dynamic> profile})?>
+  _currentChildAccount(User user) async {
     final email = user.email;
     final suffix = '@$childEmailDomain';
-    if (email == null || !email.endsWith(suffix)) return null;
+    if (email == null || !email.toLowerCase().endsWith(suffix)) return null;
 
     final username = email
         .substring(0, email.length - suffix.length)
         .toLowerCase();
-    await _verifyChildUsername(username, user.uid);
-    return username;
+    final childAccount = await _getChildAccount(username, user.uid);
+    return (
+      username: username,
+      parentUid: childAccount.parentUid,
+      profile: childAccount.profile,
+    );
   }
 
-  Future<void> _verifyChildUsername(String username, String uid) async {
-    final snapshot = await _db.collection('usernames').doc(username).get();
-    final record = snapshot.data();
-    if (record?['uid'] != uid || record?['role'] != 'child') {
+  Future<String> _verifyChildUsername(String username, String uid) async {
+    final childAccount = await _getChildAccount(username, uid);
+    final name = childAccount.profile['name'];
+    return name is String && name.trim().isNotEmpty ? name.trim() : username;
+  }
+
+  Future<({String parentUid, Map<String, dynamic> profile})> _getChildAccount(
+    String username,
+    String uid,
+  ) async {
+    final usernameSnapshot = await _db
+        .collection('usernames')
+        .doc(username)
+        .get();
+    final usernameRecord = usernameSnapshot.data();
+    final parentUid = usernameRecord?['parentUid'];
+    if (usernameRecord?['uid'] != uid ||
+        usernameRecord?['role'] != 'child' ||
+        parentUid is! String ||
+        parentUid.isEmpty) {
       throw StateError(
         'This username is not linked to an active child account.',
       );
     }
+
+    final childSnapshot = await _db
+        .collection('users')
+        .doc(parentUid)
+        .collection('children')
+        .doc(uid)
+        .get();
+    final childProfile = childSnapshot.data();
+    if (!childSnapshot.exists || childProfile == null) {
+      throw StateError(
+        'This username is not linked to an active child account.',
+      );
+    }
+    if (childProfile['parentUid'] != parentUid ||
+        childProfile['authUid'] != uid ||
+        childProfile['role'] != 'child' ||
+        childProfile['username'] != username) {
+      throw StateError(
+        'This username is not linked to an active child account.',
+      );
+    }
+
+    return (parentUid: parentUid, profile: childProfile);
   }
 
   // Retrieve the signed-in user's profile
@@ -385,17 +533,44 @@ class AuthService {
       );
     }
 
-    await FirebaseFunctions.instance.httpsCallable('manageChildAccount').call({
-      'action': 'rename',
-      'childUid': childUid,
-      'name': trimmedName,
+    final parent = _requireCurrentUser();
+    final childProfile = _db
+        .collection('users')
+        .doc(parent.uid)
+        .collection('children')
+        .doc(childUid);
+
+    await _db.runTransaction((transaction) async {
+      final snapshot = await transaction.get(childProfile);
+      final data = snapshot.data();
+      if (!snapshot.exists ||
+          data?['parentUid'] != parent.uid ||
+          data?['authUid'] != childUid ||
+          data?['role'] != 'child') {
+        throw StateError('This child account does not belong to you.');
+      }
+      transaction.update(childProfile, {'name': trimmedName});
     });
   }
 
   Future<void> deleteChildAccount({required String childUid}) async {
-    await FirebaseFunctions.instance.httpsCallable('manageChildAccount').call({
-      'action': 'delete',
-      'childUid': childUid,
+    final parent = _requireCurrentUser();
+    final childProfile = _db
+        .collection('users')
+        .doc(parent.uid)
+        .collection('children')
+        .doc(childUid);
+
+    await _db.runTransaction((transaction) async {
+      final snapshot = await transaction.get(childProfile);
+      final data = snapshot.data();
+      if (!snapshot.exists ||
+          data?['parentUid'] != parent.uid ||
+          data?['authUid'] != childUid ||
+          data?['role'] != 'child') {
+        throw StateError('This child account does not belong to you.');
+      }
+      transaction.delete(childProfile);
     });
   }
 

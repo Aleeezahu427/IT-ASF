@@ -56,17 +56,14 @@ class _SplashScreenState extends State<SplashScreen> {
             ? user.displayName!.trim()
             : user.email?.split('@').first ?? 'there';
       } else {
-        final username = await authService.getCurrentChildUsername();
+        final childName = await authService.getCurrentChildProfileName();
         if (!mounted) return;
-        if (username == null) {
+        if (childName == null) {
           throw StateError('Your Firebase profile could not be found.');
         }
 
         role = 'child';
-        final displayName = user.displayName?.trim();
-        name = displayName == null || displayName.isEmpty
-            ? username
-            : displayName;
+        name = childName;
       }
 
       Navigator.of(context).pushReplacement(

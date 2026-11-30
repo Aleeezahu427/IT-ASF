@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'account_type_selection_page.dart';
+import '../widgets/profile_editor_card.dart';
 
 /// Child homepage prototype. Demo interactions are local, not saved to Firebase.
 class ChildHomePage extends StatefulWidget {
@@ -20,7 +21,14 @@ class _ChildHomePageState extends State<ChildHomePage> {
   int _points = 70;
   bool _started = false;
   bool _finishedHomework = false;
+  late String _name;
   final _pages = ['Home', 'Tasks', 'Routines', 'Rewards', 'Profile'];
+
+  @override
+  void initState() {
+    super.initState();
+    _name = widget.name;
+  }
 
   Future<void> _logout() async {
     try {
@@ -116,7 +124,7 @@ class _ChildHomePageState extends State<ChildHomePage> {
       padding: const EdgeInsets.all(20),
       children: [
         Text(
-          'Hi, ${widget.name}! 👋',
+          'Hi, $_name!',
           style: const TextStyle(
             fontSize: 30,
             fontWeight: FontWeight.w800,
@@ -341,40 +349,17 @@ class _ChildHomePageState extends State<ChildHomePage> {
       return ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const Text(
-            'Profile',
-            style: TextStyle(
-              fontSize: 30,
-              fontWeight: FontWeight.bold,
-              color: _ink,
-            ),
-          ),
-          const SizedBox(height: 18),
-          _card(
-            child: Column(
-              children: [
-                const CircleAvatar(
-                  radius: 32,
-                  child: Icon(Icons.person_outline, size: 36),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  widget.name,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _logout,
-                    icon: const Icon(Icons.logout),
-                    label: const Text('Log out'),
-                  ),
-                ),
-              ],
+          ProfileEditorCard(
+            initialName: _name,
+            onNameChanged: (name) => setState(() => _name = name),
+            demoMode: widget.demoMode,
+            footer: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _logout,
+                icon: const Icon(Icons.logout),
+                label: const Text('Log out'),
+              ),
             ),
           ),
         ],
