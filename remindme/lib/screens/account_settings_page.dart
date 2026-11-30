@@ -4,11 +4,17 @@ import 'package:flutter/material.dart';
 import '../app_theme.dart';
 import '../auth_service.dart';
 import 'account_type_selection_page.dart';
+import 'manage_child_accounts_page.dart';
 
 class AccountSettingsPage extends StatefulWidget {
-  const AccountSettingsPage({super.key, required this.name});
+  const AccountSettingsPage({
+    super.key,
+    required this.name,
+    this.showChildAccounts = false,
+  });
 
   final String name;
+  final bool showChildAccounts;
 
   @override
   State<AccountSettingsPage> createState() => _AccountSettingsPageState();
@@ -81,123 +87,28 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
     }
   }
 
-  Future<List<String>?> _requestPasswordChange() {
-    final formKey = GlobalKey<FormState>();
-    final currentPasswordController = TextEditingController();
-    final newPasswordController = TextEditingController();
-    final confirmPasswordController = TextEditingController();
+  void _manageChildAccounts() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const ManageChildAccountsPage()),
+    );
+  }
 
+  Future<List<String>?> _requestPasswordChange() {
     return showDialog<List<String>>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        scrollable: true,
-        title: const Text('Change password'),
-        content: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: currentPasswordController,
-                obscureText: true,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Current password',
-                ),
-                validator: (value) =>
-                    _validateRequired(value, 'Current password'),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: newPasswordController,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'New password'),
-                validator: _validatePassword,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: confirmPasswordController,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Confirm new password',
-                ),
-                validator: (value) {
-                  final requiredError = _validateRequired(
-                    value,
-                    'Confirm password',
-                  );
-                  if (requiredError != null) return requiredError;
-                  if (value != newPasswordController.text) {
-                    return 'Passwords do not match';
-                  }
-                  return null;
-                },
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (!formKey.currentState!.validate()) return;
-              Navigator.pop(dialogContext, [
-                currentPasswordController.text,
-                newPasswordController.text,
-              ]);
-            },
-            child: const Text('Update password'),
-          ),
-        ],
+      builder: (_) => _PasswordChangeDialog(
+        currentPasswordValidator: (value) =>
+            _validateRequired(value, 'Current password'),
+        newPasswordValidator: _validatePassword,
       ),
-    ).whenComplete(() {
-      currentPasswordController.dispose();
-      newPasswordController.dispose();
-      confirmPasswordController.dispose();
-    });
+    );
   }
 
   Future<String?> _requestCurrentPassword() {
-    final formKey = GlobalKey<FormState>();
-    final controller = TextEditingController();
-
     return showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Confirm your password'),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            controller: controller,
-            obscureText: true,
-            autofocus: true,
-            decoration: const InputDecoration(labelText: 'Current password'),
-            validator: (value) => _validateRequired(value, 'Password'),
-            onFieldSubmitted: (_) {
-              if (formKey.currentState!.validate()) {
-                Navigator.pop(dialogContext, controller.text);
-              }
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (!formKey.currentState!.validate()) return;
-              Navigator.pop(dialogContext, controller.text);
-            },
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
-    ).whenComplete(controller.dispose);
+      builder: (_) => const _CurrentPasswordDialog(),
+    );
   }
 
   Future<void> _changePassword() async {
@@ -370,7 +281,22 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                 ),
               ),
             ),
-            const Divider(height: 40),
+            if (widget.showChildAccounts) ...[
+              const Divider(height: 40),
+              const Text(
+                'Child accounts',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.child_care_outlined),
+                title: const Text('Manage accounts'),
+                subtitle: const Text('View, edit, or remove child accounts.'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _manageChildAccounts,
+              ),
+              const Divider(height: 40),
+            ],
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.lock_outline),
@@ -395,6 +321,160 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _CurrentPasswordDialog extends StatefulWidget {
+  const _CurrentPasswordDialog();
+
+  @override
+  State<_CurrentPasswordDialog> createState() => _CurrentPasswordDialogState();
+}
+
+class _CurrentPasswordDialogState extends State<_CurrentPasswordDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.of(context).pop(_controller.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Confirm your password'),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          controller: _controller,
+          obscureText: true,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Current password'),
+          validator: (value) => value == null || value.trim().isEmpty
+              ? 'Password is required'
+              : null,
+          onFieldSubmitted: (_) => _submit(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Continue')),
+      ],
+    );
+  }
+}
+
+class _PasswordChangeDialog extends StatefulWidget {
+  const _PasswordChangeDialog({
+    required this.currentPasswordValidator,
+    required this.newPasswordValidator,
+  });
+
+  final FormFieldValidator<String> currentPasswordValidator;
+  final FormFieldValidator<String> newPasswordValidator;
+
+  @override
+  State<_PasswordChangeDialog> createState() => _PasswordChangeDialogState();
+}
+
+class _PasswordChangeDialogState extends State<_PasswordChangeDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _currentPasswordController = TextEditingController();
+  final _newPasswordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+  bool _obscureNewPassword = true;
+
+  @override
+  void dispose() {
+    _currentPasswordController.dispose();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.of(context)
+        .pop([_currentPasswordController.text, _newPasswordController.text]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Change password'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _currentPasswordController,
+              obscureText: true,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Current password'),
+              validator: widget.currentPasswordValidator,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _newPasswordController,
+              obscureText: _obscureNewPassword,
+              decoration: InputDecoration(
+                labelText: 'New password',
+                suffixIcon: IconButton(
+                  tooltip: _obscureNewPassword
+                      ? 'Show password'
+                      : 'Hide password',
+                  onPressed: () => setState(
+                    () => _obscureNewPassword = !_obscureNewPassword,
+                  ),
+                  icon: Icon(
+                    _obscureNewPassword
+                        ? Icons.visibility_off
+                        : Icons.visibility,
+                  ),
+                ),
+              ),
+              validator: widget.newPasswordValidator,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _confirmPasswordController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Confirm new password',
+              ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Confirm password is required';
+                }
+                if (value != _newPasswordController.text) {
+                  return 'Passwords do not match';
+                }
+                return null;
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Update password')),
+      ],
     );
   }
 }

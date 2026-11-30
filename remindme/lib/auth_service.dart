@@ -1,6 +1,6 @@
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 class AuthService {
@@ -308,6 +308,42 @@ class AuthService {
     await childApp.delete();
   }
 }
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchChildAccounts() {
+    final parent = _requireCurrentUser();
+    return _db
+        .collection('users')
+        .doc(parent.uid)
+        .collection('children')
+        .snapshots();
+  }
+
+  Future<void> renameChildAccount({
+    required String childUid,
+    required String name,
+  }) async {
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty || trimmedName.length > 100) {
+      throw ArgumentError.value(
+        name,
+        'name',
+        'Name must be between 1 and 100 characters.',
+      );
+    }
+
+    await FirebaseFunctions.instance.httpsCallable('manageChildAccount').call({
+      'action': 'rename',
+      'childUid': childUid,
+      'name': trimmedName,
+    });
+  }
+
+  Future<void> deleteChildAccount({required String childUid}) async {
+    await FirebaseFunctions.instance.httpsCallable('manageChildAccount').call({
+      'action': 'delete',
+      'childUid': childUid,
+    });
+  }
 
   // Send a password reset email
   Future<void> resetPassword(String email) async {
