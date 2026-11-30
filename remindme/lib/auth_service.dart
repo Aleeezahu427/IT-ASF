@@ -309,6 +309,75 @@ class AuthService {
   }
 }
 
+Future<List<Map<String, dynamic>>> getMyChildren() async {
+  final parent = _auth.currentUser;
+
+  if (parent == null) {
+    throw Exception('You must be logged in to view children.');
+  }
+
+  final snapshot = await _db
+      .collection('users')
+      .doc(parent.uid)
+      .collection('children')
+      .get();
+
+  return snapshot.docs.map((doc) {
+    final data = doc.data();
+
+    return {
+      'id': doc.id,
+      'name': data['name'] ?? '',
+      'username': data['username'] ?? '',
+      'role': data['role'] ?? 'child',
+    };
+  }).toList();
+}
+
+Future<void> addTask({
+  required String childUid,
+  required String title,
+  required String description,
+  required int points,
+  required int timeLimitMinutes,
+}) async {
+  final parent = _auth.currentUser;
+
+  if (parent == null) {
+    throw Exception('You must be logged in to create a task.');
+  }
+
+  if (title.trim().isEmpty) {
+    throw ArgumentError('Task title cannot be empty.');
+  }
+
+  if (points < 0) {
+    throw ArgumentError('Points cannot be negative.');
+  }
+
+  if (timeLimitMinutes <= 0) {
+    throw ArgumentError('Time limit must be greater than 0.');
+  }
+
+  await _db
+      .collection('users')
+      .doc(parent.uid)
+      .collection('children')
+      .doc(childUid)
+      .collection('tasks')
+      .add({
+    'title': title.trim(),
+    'description': description.trim(),
+    'points': points,
+    'timeLimitMinutes': timeLimitMinutes,
+    'createdBy': parent.uid,
+    'createdAt': FieldValue.serverTimestamp(),
+    'completed': false,
+    'completedAt': null,
+    'startedAt': null,
+  });
+}
+
   // Send a password reset email
   Future<void> resetPassword(String email) async {
     await _auth.sendPasswordResetEmail(

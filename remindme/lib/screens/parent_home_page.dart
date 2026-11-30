@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../auth_service.dart';
 import 'account_type_selection_page.dart';
 import 'account_settings_page.dart';
 import 'create_child_account_page.dart';
@@ -16,9 +17,13 @@ class ParentHomePage extends StatefulWidget {
 
 class _ParentHomePageState extends State<ParentHomePage> {
   int _tab = 0;
-  String _child = 'Alex';
+  String _child = '';
   bool _approved = false;
   late String _name;
+
+  List<Map<String, dynamic>> _children = [];
+  bool _loadingChildren = true;
+
   final List<String> _assigned = [];
   final _pages = ['Home', 'Tasks', 'Routines', 'Rewards', 'Profile'];
 
@@ -26,7 +31,43 @@ class _ParentHomePageState extends State<ParentHomePage> {
   void initState() {
     super.initState();
     _name = widget.name;
+
+    if (!widget.demoMode) {
+      _loadChildren();
+    } else {
+      _loadingChildren = false;
+    }
   }
+
+  Future<void> _loadChildren() async {
+  try {
+    final children = await AuthService().getMyChildren();
+
+    if (!mounted) return;
+
+    setState(() {
+      _children = children;
+
+      if (_children.isNotEmpty) {
+        _child = _children.first['name'] as String;
+      }
+
+      _loadingChildren = false;
+    });
+  } catch (error) {
+    if (!mounted) return;
+
+    setState(() {
+      _loadingChildren = false;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Could not load children: $error'),
+      ),
+    );
+  }
+}
 
   Future<void> _openAccountSettings() async {
     final updatedName = await Navigator.of(context).push<String>(
@@ -39,27 +80,179 @@ class _ParentHomePageState extends State<ParentHomePage> {
   }
 
   Future<void> _assignTask() async {
-    final controller = TextEditingController();
+    if (_children.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Create a child account first.'),
+        ),
+      );
+      return;
+    }
+
+    final titleController = TextEditingController();
+    final descriptionController = TextEditingController();
+    final pointsController = TextEditingController(text: '10');
+    final timeController = TextEditingController(text: '30');
+
+    String selectedChildUid = _children.first['id'] as String;
+
     final form = GlobalKey<FormState>();
-    final recipient = _child;
-    final title = await showDialog<String>(context: context, builder: (context) => AlertDialog(
-      title: Text('Assign a task to $recipient'),
-      content: Form(key: form, child: TextFormField(
-        controller: controller,
-        autofocus: true,
-        maxLength: 60,
-        decoration: const InputDecoration(labelText: 'Task title', hintText: 'e.g. Read for 15 minutes'),
-        validator: (value) => value == null || value.trim().isEmpty ? 'Enter a task title' : null,
-      )),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: () { if (form.currentState!.validate()) Navigator.pop(context, controller.text.trim()); }, child: const Text('Assign task')),
-      ],
-    ));
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    controller.dispose();
-    if (!mounted || title == null) return;
-    setState(() => _assigned.add('$recipient: $title'));
+
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Create task'),
+              content: Form(
+                key: form,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedChildUid,
+                        decoration: const InputDecoration(
+                          labelText: 'Assign to',
+                        ),
+                        items: _children.map((child) {
+                          return DropdownMenuItem<String>(
+                            value: child['id'] as String,
+                            child: Text(child['name'] as String),
+                          );
+                        }).toList(),
+                        onChanged: (value) {
+                          if (value == null) return;
+
+                          setDialogState(() {
+                            selectedChildUid = value;
+                          });
+                        },
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      TextFormField(
+                        controller: titleController,
+                        maxLength: 60,
+                        decoration: const InputDecoration(
+                          labelText: 'Task title',
+                          hintText: 'e.g. Finish homework',
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Enter a task title';
+                          }
+
+                          return null;
+                        },
+                      ),
+
+                      TextFormField(
+                        controller: descriptionController,
+                        maxLength: 150,
+                        decoration: const InputDecoration(
+                          labelText: 'Description',
+                          hintText: 'e.g. Complete pages 20-22',
+                        ),
+                      ),
+
+                      TextFormField(
+                        controller: pointsController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Points',
+                          hintText: 'e.g. 20',
+                        ),
+                        validator: (value) {
+                          final points = int.tryParse(value ?? '');
+
+                          if (points == null || points < 0) {
+                            return 'Enter a valid number of points';
+                          }
+
+                          return null;
+                        },
+                      ),
+
+                      TextFormField(
+                        controller: timeController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Time limit (minutes)',
+                          hintText: 'e.g. 30',
+                        ),
+                        validator: (value) {
+                          final minutes = int.tryParse(value ?? '');
+
+                          if (minutes == null || minutes <= 0) {
+                            return 'Enter a time greater than 0';
+                          }
+
+                          return null;
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () async {
+                    if (!form.currentState!.validate()) {
+                      return;
+                    }
+
+                    try {
+                      await AuthService().addTask(
+                        childUid: selectedChildUid,
+                        title: titleController.text,
+                        description: descriptionController.text,
+                        points: int.parse(pointsController.text),
+                        timeLimitMinutes: int.parse(timeController.text),
+                      );
+
+                      if (!context.mounted) return;
+
+                      Navigator.pop(context, true);
+                    } catch (error) {
+                      if (!context.mounted) return;
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Could not create task: $error'),
+                        ),
+                      );
+                    }
+                  },
+                  child: const Text('Create task'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    titleController.dispose();
+    descriptionController.dispose();
+    pointsController.dispose();
+    timeController.dispose();
+
+    if (!mounted || created != true) {
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Task created successfully.'),
+      ),
+    );
   }
 
   Future<void> _logout() async {
@@ -95,7 +288,26 @@ class _ParentHomePageState extends State<ParentHomePage> {
       const SizedBox(height: 22),
       const Text('Your family', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
       const SizedBox(height: 10),
-      Wrap(spacing: 10, children: ['Alex', 'Sam'].map((name) => ChoiceChip(label: Text(name), avatar: const Icon(Icons.face), selected: _child == name, onSelected: (_) => setState(() => _child = name))).toList()),
+      if (_loadingChildren)
+        const Center(
+          child: CircularProgressIndicator(),
+        )
+      else if (_children.isEmpty)
+        const Text('No child accounts yet.')
+      else
+        Wrap(
+          spacing: 10,
+          children: _children.map((child) {
+            final name = child['name'] as String;
+
+            return ChoiceChip(
+              label: Text(name),
+              avatar: const Icon(Icons.face),
+              selected: _child == name,
+              onSelected: (_) => setState(() => _child = name),
+            );
+          }).toList(),
+        ),
       const SizedBox(height: 16),
       _card(color: primary, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('$_child’s day', style: const TextStyle(color: Colors.white, fontSize: 20)),
@@ -107,7 +319,7 @@ class _ParentHomePageState extends State<ParentHomePage> {
         Text(_child == 'Alex' ? '60% finished • 70 points' : '60% finished • 40 points', style: const TextStyle(color: Colors.white)),
       ])),
       const SizedBox(height: 18),
-      FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: primary, padding: const EdgeInsets.all(16)), onPressed: widget.demoMode ? _assignTask : null, icon: const Icon(Icons.add), label: const Text('Create task')),
+      FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: primary, padding: const EdgeInsets.all(16)), onPressed: _children.isEmpty ? null : _assignTask, icon: const Icon(Icons.add), label: const Text('Create task')),
       const SizedBox(height: 20),
       const Text('Coming up', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
       const SizedBox(height: 10),
@@ -142,11 +354,17 @@ class _ParentHomePageState extends State<ParentHomePage> {
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const CreateChildAccountPage(),
-              ),
-            ),
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const CreateChildAccountPage(),
+                ),
+              );
+
+              if (!mounted) return;
+
+              await _loadChildren();
+            },
             icon: const Icon(Icons.person_add_alt_1),
             label: const Text('Create child account'),
           ),
