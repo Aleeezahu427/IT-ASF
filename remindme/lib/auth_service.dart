@@ -37,6 +37,7 @@ class AuthService {
     required String email,
     required String password,
     required String accountType,
+    String? username,
   }) async {
     if (accountType != 'parent' && accountType != 'independent') {
       throw ArgumentError.value(accountType, 'accountType');
@@ -58,6 +59,7 @@ class AuthService {
       await _db.collection('users').doc(user.uid).set({
         'name': name.trim(),
         'email': email.trim().toLowerCase(),
+        if (username != null) 'username': username.trim(),
         'role': accountType,
         'createdAt': FieldValue.serverTimestamp(),
       });
@@ -429,8 +431,12 @@ class AuthService {
     throw ArgumentError('Username cannot be empty.');
   }
 
-  if (password.length < 8) {
-    throw ArgumentError('Password must be at least 8 characters.');
+  if (password.length <= 8 ||
+      !password.contains(RegExp(r'[A-Z]')) ||
+      !password.contains(RegExp(r'[0-9]'))) {
+    throw ArgumentError(
+      'Password must have more than 8 characters, an uppercase letter and a number.',
+    );
   }
 
   // Check whether this username is already being used.
