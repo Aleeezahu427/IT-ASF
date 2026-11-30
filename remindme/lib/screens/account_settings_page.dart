@@ -4,17 +4,11 @@ import 'package:flutter/material.dart';
 import '../app_theme.dart';
 import '../auth_service.dart';
 import 'account_type_selection_page.dart';
-import 'manage_child_accounts_page.dart';
 
 class AccountSettingsPage extends StatefulWidget {
-  const AccountSettingsPage({
-    super.key,
-    required this.name,
-    this.showChildAccounts = false,
-  });
+  const AccountSettingsPage({super.key, required this.name});
 
   final String name;
-  final bool showChildAccounts;
 
   @override
   State<AccountSettingsPage> createState() => _AccountSettingsPageState();
@@ -85,12 +79,6 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
     } catch (error) {
       _showError('Could not save the app theme', error);
     }
-  }
-
-  void _manageChildAccounts() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const ManageChildAccountsPage()),
-    );
   }
 
   Future<List<String>?> _requestPasswordChange() {
@@ -252,25 +240,24 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
             const SizedBox(height: 12),
             ValueListenableBuilder<AppPalette>(
               valueListenable: AppThemeSettings.selectedPalette,
-              builder: (context, selectedPalette, _) => InputDecorator(
-                decoration: const InputDecoration(
-                  labelText: 'Color theme',
-                  border: OutlineInputBorder(),
-                ),
-                child: DropdownButtonHideUnderline(
+              builder: (context, selectedPalette, _) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.palette_outlined),
+                title: const Text('Color theme'),
+                trailing: DropdownButtonHideUnderline(
                   child: DropdownButton<AppPalette>(
                     value: selectedPalette,
-                    isExpanded: true,
                     items: AppPalette.values.map((palette) {
                       return DropdownMenuItem<AppPalette>(
                         value: palette,
                         child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             CircleAvatar(
-                              radius: 10,
+                              radius: 9,
                               backgroundColor: palette.seedColor,
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 8),
                             Text(palette.label),
                           ],
                         ),
@@ -281,22 +268,6 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                 ),
               ),
             ),
-            if (widget.showChildAccounts) ...[
-              const Divider(height: 40),
-              const Text(
-                'Child accounts',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.child_care_outlined),
-                title: const Text('Manage accounts'),
-                subtitle: const Text('View, edit, or remove child accounts.'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _manageChildAccounts,
-              ),
-              const Divider(height: 40),
-            ],
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.lock_outline),

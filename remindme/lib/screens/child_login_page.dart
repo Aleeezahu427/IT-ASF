@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../auth_service.dart';
+import 'home_page.dart';
 
 class ChildLoginPage extends StatefulWidget {
   const ChildLoginPage({super.key});
@@ -12,6 +16,7 @@ class _ChildLoginPageState extends State<ChildLoginPage> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -25,23 +30,53 @@ class _ChildLoginPageState extends State<ChildLoginPage> {
     return null;
   }
 
-  void _showFirebaseNotice() {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Child sign-in is not connected yet'),
-        content: const Text(
-          'The child login screen is ready, but username and password '
-          'authentication still needs to be connected to Firebase.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
+  Future<void> _handleLogin() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _isLoading = true);
+    try {
+      final username = _usernameController.text.trim();
+      final user = await AuthService().loginChild(
+        username: username,
+        password: _passwordController.text,
+      );
+      if (!mounted) return;
+
+      final displayName = user.displayName?.trim();
+      Navigator.of(context).pushAndRemoveUntil<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => HomePage(
+            user: user,
+            name: displayName == null || displayName.isEmpty
+                ? username
+                : displayName,
+            role: 'child',
           ),
-        ],
-      ),
-    );
+        ),
+        (_) => false,
+      );
+    } on FirebaseAuthException catch (error) {
+      final message = switch (error.code) {
+        'invalid-credential' ||
+        'user-not-found' ||
+        'wrong-password' => 'Incorrect username or password.',
+        'network-request-failed' =>
+          'Check your internet connection and try again.',
+        'too-many-requests' => 'Too many sign-in attempts. Try again later.',
+        _ => error.message ?? 'Could not sign in to this child account.',
+      };
+      _showError(message);
+    } catch (error) {
+      _showError('Could not sign in to this child account: $error');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -78,6 +113,7 @@ class _ChildLoginPageState extends State<ChildLoginPage> {
                     const SizedBox(height: 28),
                     TextFormField(
                       controller: _usernameController,
+                      enabled: !_isLoading,
                       textInputAction: TextInputAction.next,
                       autocorrect: false,
                       decoration: const InputDecoration(
@@ -91,15 +127,18 @@ class _ChildLoginPageState extends State<ChildLoginPage> {
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: _passwordController,
+                      enabled: !_isLoading,
                       obscureText: _obscurePassword,
                       decoration: InputDecoration(
                         labelText: 'Password',
                         prefixIcon: const Icon(Icons.lock_outline),
                         border: const OutlineInputBorder(),
                         suffixIcon: IconButton(
-                          onPressed: () => setState(
-                            () => _obscurePassword = !_obscurePassword,
-                          ),
+                          onPressed: _isLoading
+                              ? null
+                              : () => setState(
+                                  () => _obscurePassword = !_obscurePassword,
+                                ),
                           icon: Icon(
                             _obscurePassword
                                 ? Icons.visibility_off
@@ -112,16 +151,21 @@ class _ChildLoginPageState extends State<ChildLoginPage> {
                     ),
                     const SizedBox(height: 24),
                     FilledButton(
-                      onPressed: () {
-                        if (_formKey.currentState!.validate()) {
-                          _showFirebaseNotice();
-                        }
-                      },
+                      onPressed: _isLoading ? null : _handleLogin,
                       style: FilledButton.styleFrom(
                         backgroundColor: primary,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                       ),
-                      child: const Text('Log in'),
+                      child: _isLoading
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Log in'),
                     ),
                   ],
                 ),

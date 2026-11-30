@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "738748079318",
+    "firebase_url": "https://remindme-91b19-default-rtdb.firebaseio.com",
+    "project_id": "remindme-91b19",
+    "storage_bucket": "remindme-91b19.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:738748079318:android:a58525316bbadbcce8fd77",
+        "android_client_info": {
+          "package_name": "com.example.remindme"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCpEZk53OYdeOSKCmGAEPzUVLBwWTyjT9c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

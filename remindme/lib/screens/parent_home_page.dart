@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'account_type_selection_page.dart';
 import 'account_settings_page.dart';
 import 'create_child_account_page.dart';
+import 'manage_child_accounts_page.dart';
 
 class ParentHomePage extends StatefulWidget {
   const ParentHomePage({super.key, required this.name, this.demoMode = false});
@@ -31,12 +32,27 @@ class _ParentHomePageState extends State<ParentHomePage> {
   Future<void> _openAccountSettings() async {
     final updatedName = await Navigator.of(context).push<String>(
       MaterialPageRoute<String>(
-        builder: (_) =>
-            AccountSettingsPage(name: _name, showChildAccounts: true),
+        builder: (_) => AccountSettingsPage(name: _name),
       ),
     );
     if (!mounted || updatedName == null) return;
     setState(() => _name = updatedName);
+  }
+
+  void _createChildAccount() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const CreateChildAccountPage(),
+      ),
+    );
+  }
+
+  void _manageChildAccounts() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const ManageChildAccountsPage(),
+      ),
+    );
   }
 
   Future<void> _assignTask() async {
@@ -139,40 +155,65 @@ class _ParentHomePageState extends State<ParentHomePage> {
         const CircleAvatar(radius: 32, child: Icon(Icons.person_outline, size: 36)),
         const SizedBox(height: 12),
         Text(_name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 20),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const CreateChildAccountPage(),
-              ),
-            ),
-            icon: const Icon(Icons.person_add_alt_1),
-            label: const Text('Create child account'),
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (!widget.demoMode) ...[
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _openAccountSettings,
-              icon: const Icon(Icons.settings_outlined),
-              label: const Text('Account settings'),
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: _logout,
-            icon: const Icon(Icons.logout),
-            label: const Text('Log out'),
-          ),
-        ),
       ])),
+      if (!widget.demoMode) ...[
+        const SizedBox(height: 24),
+        const Padding(
+          padding: EdgeInsets.only(left: 4, bottom: 10),
+          child: Text(
+            'Child account',
+            style: TextStyle(
+              color: Colors.black54,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.person_add_alt_1, color: primary),
+          title: const Text('Create child account'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _createChildAccount,
+        ),
+        const Divider(height: 1),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.manage_accounts_outlined, color: primary),
+          title: const Text('Manage accounts'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _manageChildAccounts,
+        ),
+        const SizedBox(height: 24),
+      ],
+      const Padding(
+        padding: EdgeInsets.only(left: 4, bottom: 10),
+        child: Text(
+          'Account',
+          style: TextStyle(
+            color: Colors.black54,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      if (!widget.demoMode) ...[
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.settings_outlined, color: primary),
+          title: const Text('Account settings'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _openAccountSettings,
+        ),
+        const Divider(height: 1),
+      ],
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(Icons.logout, color: primary),
+        title: const Text('Log out'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _logout,
+      ),
     ] : [
       Text(_pages[_tab], style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
       const SizedBox(height: 24),

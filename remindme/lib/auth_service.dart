@@ -4,6 +4,8 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 class AuthService {
+  static const childEmailDomain = 'children.remindme.invalid';
+
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
@@ -67,6 +69,59 @@ class AuthService {
       email: email.trim(),
       password: password,
     );
+  }
+
+  Future<User> loginChild({
+    required String username,
+    required String password,
+  }) async {
+    final normalizedUsername = username.trim().toLowerCase();
+    if (normalizedUsername.isEmpty ||
+        normalizedUsername.contains('/') ||
+        normalizedUsername.contains('@')) {
+      throw ArgumentError.value(username, 'username', 'Invalid username.');
+    }
+
+    final credential = await _auth.signInWithEmailAndPassword(
+      email: '$normalizedUsername@$childEmailDomain',
+      password: password,
+    );
+    final user = credential.user;
+    if (user == null) {
+      throw StateError('Authentication returned no child account.');
+    }
+
+    try {
+      await _verifyChildUsername(normalizedUsername, user.uid);
+    } catch (_) {
+      await _auth.signOut();
+      rethrow;
+    }
+
+    return user;
+  }
+
+  Future<String?> getCurrentChildUsername() async {
+    final user = _requireCurrentUser();
+    final email = user.email;
+    final suffix = '@$childEmailDomain';
+    if (email == null || !email.endsWith(suffix)) return null;
+
+    final username = email
+        .substring(0, email.length - suffix.length)
+        .toLowerCase();
+    await _verifyChildUsername(username, user.uid);
+    return username;
+  }
+
+  Future<void> _verifyChildUsername(String username, String uid) async {
+    final snapshot = await _db.collection('usernames').doc(username).get();
+    final record = snapshot.data();
+    if (record?['uid'] != uid || record?['role'] != 'child') {
+      throw StateError(
+        'This username is not linked to an active child account.',
+      );
+    }
   }
 
   // Retrieve the signed-in user's profile
@@ -254,8 +309,7 @@ class AuthService {
 
     // Firebase Email/Password requires an email.
     // The child never needs to see or use this email.
-    final childEmail =
-        '$normalizedUsername@children.remindme.invalid';
+    final childEmail = '$normalizedUsername@$childEmailDomain';
 
     final credential = await childAuth.createUserWithEmailAndPassword(
       email: childEmail,

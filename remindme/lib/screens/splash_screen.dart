@@ -31,27 +31,43 @@ class _SplashScreenState extends State<SplashScreen> {
         return;
       }
 
-      final profile = await AuthService().getMyProfile();
+      final authService = AuthService();
+      final profile = await authService.getMyProfile();
       if (!mounted) return;
-      if (profile == null) {
-        throw StateError('Your Firebase profile could not be found.');
-      }
 
-      final roleValue = profile['role'];
-      if (roleValue is! String) {
-        throw StateError('Your account type is missing from your profile.');
-      }
-      final role = roleValue.toLowerCase();
-      if (role != 'parent' && role != 'independent') {
-        throw StateError('This account type cannot be restored automatically.');
-      }
+      late final String role;
+      late final String name;
+      if (profile != null) {
+        final roleValue = profile['role'];
+        if (roleValue is! String) {
+          throw StateError('Your account type is missing from your profile.');
+        }
+        role = roleValue.toLowerCase();
+        if (role != 'parent' && role != 'independent') {
+          throw StateError(
+            'This account type cannot be restored automatically.',
+          );
+        }
 
-      final profileName = profile['name'];
-      final name = profileName is String && profileName.trim().isNotEmpty
-          ? profileName.trim()
-          : user.displayName?.trim().isNotEmpty == true
-          ? user.displayName!.trim()
-          : user.email?.split('@').first ?? 'there';
+        final profileName = profile['name'];
+        name = profileName is String && profileName.trim().isNotEmpty
+            ? profileName.trim()
+            : user.displayName?.trim().isNotEmpty == true
+            ? user.displayName!.trim()
+            : user.email?.split('@').first ?? 'there';
+      } else {
+        final username = await authService.getCurrentChildUsername();
+        if (!mounted) return;
+        if (username == null) {
+          throw StateError('Your Firebase profile could not be found.');
+        }
+
+        role = 'child';
+        final displayName = user.displayName?.trim();
+        name = displayName == null || displayName.isEmpty
+            ? username
+            : displayName;
+      }
 
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(

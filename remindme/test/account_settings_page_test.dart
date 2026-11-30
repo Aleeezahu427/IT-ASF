@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remindme/app_theme.dart';
 import 'package:remindme/screens/account_settings_page.dart';
+import 'package:remindme/screens/parent_home_page.dart';
 
 void main() {
   testWidgets(
@@ -69,14 +71,57 @@ void main() {
     expect(tester.widget<EditableText>(editableField).obscureText, isFalse);
   });
 
-  testWidgets('settings includes child account management', (tester) async {
+  testWidgets('color theme dropdown is aligned in a settings list row', (
+    tester,
+  ) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: AccountSettingsPage(name: 'Aleeza', showChildAccounts: true),
-      ),
+      const MaterialApp(home: AccountSettingsPage(name: 'Aleeza')),
     );
 
-    expect(find.text('Child accounts'), findsOneWidget);
+    final themeRow = find.ancestor(
+      of: find.text('Color theme'),
+      matching: find.byType(ListTile),
+    );
+    expect(themeRow, findsOneWidget);
+    expect(
+      find.descendant(
+        of: themeRow,
+        matching: find.byType(DropdownButton<AppPalette>),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('parent profile groups child account actions above settings', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      const MaterialApp(home: ParentHomePage(name: 'Aleeza')),
+    );
+    await tester.tap(find.text('Profile').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Child account'), findsOneWidget);
+    expect(find.text('Create child account'), findsOneWidget);
     expect(find.text('Manage accounts'), findsOneWidget);
+    expect(find.text('Account settings'), findsOneWidget);
+    expect(find.text('Log out'), findsOneWidget);
+
+    final childHeaderY = tester.getTopLeft(find.text('Child account')).dy;
+    final createButtonY = tester
+        .getTopLeft(find.text('Create child account'))
+        .dy;
+    final manageButtonY = tester.getTopLeft(find.text('Manage accounts')).dy;
+    final settingsButtonY = tester.getTopLeft(find.text('Account settings')).dy;
+    final logoutButtonY = tester.getTopLeft(find.text('Log out')).dy;
+    expect(
+      childHeaderY < createButtonY &&
+          createButtonY < manageButtonY &&
+          manageButtonY < settingsButtonY &&
+          settingsButtonY < logoutButtonY,
+      isTrue,
+    );
   });
 }

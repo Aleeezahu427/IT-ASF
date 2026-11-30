@@ -21,10 +21,7 @@ class DefaultFirebaseOptions {
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for android - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return android;
       case TargetPlatform.iOS:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for ios - '
@@ -61,5 +58,14 @@ class DefaultFirebaseOptions {
     databaseURL: 'https://remindme-91b19-default-rtdb.firebaseio.com',
     storageBucket: 'remindme-91b19.firebasestorage.app',
     measurementId: 'G-8TSHRTHYX5',
+  );
+
+  static const FirebaseOptions android = FirebaseOptions(
+    apiKey: 'AIzaSyCpEZk53OYdeOSKCmGAEPzUVLBwWTyjT9c',
+    appId: '1:738748079318:android:a58525316bbadbcce8fd77',
+    messagingSenderId: '738748079318',
+    projectId: 'remindme-91b19',
+    databaseURL: 'https://remindme-91b19-default-rtdb.firebaseio.com',
+    storageBucket: 'remindme-91b19.firebasestorage.app',
   );
 }

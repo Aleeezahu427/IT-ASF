@@ -42,7 +42,6 @@ class _HomePageState extends State<HomePage> {
       MaterialPageRoute<String>(
         builder: (_) => AccountSettingsPage(
           name: _displayName,
-          showChildAccounts: widget.role.toLowerCase() == 'parent',
         ),
       ),
     );
