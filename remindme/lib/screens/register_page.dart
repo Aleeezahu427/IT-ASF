@@ -170,7 +170,9 @@ class _RegisterPageState extends State<RegisterPage> {
                 validator: (value) {
                   final error = _validateRequired(value, 'Name');
                   if (error != null) return error;
-                  return value!.trim().length < 2 ? 'Enter at least two characters' : null;
+                  return RegExp(r'\p{L}', unicode: true).allMatches(value!).length < 2
+                      ? 'Enter at least two letters'
+                      : null;
                 },
               ),
               const SizedBox(height: 16),
