@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'account_type_selection_page.dart';
 import 'account_settings_page.dart';
 import 'create_child_account_page.dart';
+import 'parent_tasks_page.dart';
 
 class ParentHomePage extends StatefulWidget {
   const ParentHomePage({super.key, required this.name, this.demoMode = false});
@@ -19,7 +20,12 @@ class _ParentHomePageState extends State<ParentHomePage> {
   String _child = 'Alex';
   bool _approved = false;
   late String _name;
-  final List<String> _assigned = [];
+  final List<ParentTask> _tasks = [
+    ParentTask('Finish homework', 'Complete school homework', 'Alex', 10),
+    ParentTask('Pack school bag', 'Prepare for school', 'Alex', 10, ParentTaskStatus.complete),
+    ParentTask('Reading time', 'Read for 15 minutes', 'Sam', 10, ParentTaskStatus.awaitingApproval),
+  ];
+  static const _children = ['Alex', 'Sam'];
   final _pages = ['Home', 'Tasks', 'Routines', 'Rewards', 'Profile'];
 
   @override
@@ -40,27 +46,11 @@ class _ParentHomePageState extends State<ParentHomePage> {
   }
 
   Future<void> _assignTask() async {
-    final controller = TextEditingController();
-    final form = GlobalKey<FormState>();
-    final recipient = _child;
-    final title = await showDialog<String>(context: context, builder: (context) => AlertDialog(
-      title: Text('Assign a task to $recipient'),
-      content: Form(key: form, child: TextFormField(
-        controller: controller,
-        autofocus: true,
-        maxLength: 60,
-        decoration: const InputDecoration(labelText: 'Task title', hintText: 'e.g. Read for 15 minutes'),
-        validator: (value) => value == null || value.trim().isEmpty ? 'Enter a task title' : null,
-      )),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: () { if (form.currentState!.validate()) Navigator.pop(context, controller.text.trim()); }, child: const Text('Assign task')),
-      ],
-    ));
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    controller.dispose();
-    if (!mounted || title == null) return;
-    setState(() => _assigned.add('$recipient: $title'));
+    final task = await Navigator.of(context).push<ParentTask>(
+      MaterialPageRoute(builder: (_) => AssignParentTaskPage(
+        children: _children, initialAssignee: _child)));
+    if (!mounted || task == null) return;
+    setState(() => _tasks.add(task));
   }
 
   Future<void> _logout() async {
@@ -87,10 +77,14 @@ class _ParentHomePageState extends State<ParentHomePage> {
   @override
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
+    final childTasks = _tasks.where((task) => task.assignee == _child).toList();
+    final completed = childTasks.where((task) => task.status == ParentTaskStatus.complete).toList();
+    final progress = childTasks.isEmpty ? 0.0 : completed.length / childTasks.length;
+    final points = completed.fold<int>(0, (sum, task) => sum + task.points);
     return Scaffold(
     backgroundColor: const Color(0xFFF2F7F6),
     appBar: AppBar(backgroundColor: const Color(0xFFF2F7F6), title: const Text('RemindMe', style: TextStyle(fontWeight: FontWeight.bold))),
-    body: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: _tab == 0 ? [
+    body: SafeArea(child: _tab == 1 ? ParentTasksPage(tasks: _tasks, children: _children, onChanged: () => setState(() {})) : ListView(padding: const EdgeInsets.all(20), children: _tab == 0 ? [
       Text('Hi, $_name! 👋', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
       const Text('A little support makes a big difference.'),
       const SizedBox(height: 22),
@@ -101,23 +95,19 @@ class _ParentHomePageState extends State<ParentHomePage> {
       _card(color: primary, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('$_child’s day', style: const TextStyle(color: Colors.white, fontSize: 20)),
         const SizedBox(height: 12),
-        Text(_child == 'Alex' ? '6/10 tasks completed' : '3/5 tasks completed', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 24)),
+        Text('${completed.length}/${childTasks.length} tasks completed', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 24)),
         const SizedBox(height: 14),
-        const LinearProgressIndicator(value: .6, minHeight: 10, color: Color(0xFFB9F1DB), backgroundColor: Color(0xFF0C5C52)),
+        LinearProgressIndicator(value: progress, minHeight: 10, color: Color(0xFFB9F1DB), backgroundColor: Color(0xFF0C5C52)),
         const SizedBox(height: 12),
-        Text(_child == 'Alex' ? '60% finished • 70 points' : '60% finished • 40 points', style: const TextStyle(color: Colors.white)),
+        Text('${(progress * 100).round()}% finished • $points points', style: const TextStyle(color: Colors.white)),
       ])),
       const SizedBox(height: 18),
-      FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: primary, padding: const EdgeInsets.all(16)), onPressed: widget.demoMode ? _assignTask : null, icon: const Icon(Icons.add), label: const Text('Create task')),
+      FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: primary, padding: const EdgeInsets.all(16)), onPressed: _assignTask, icon: const Icon(Icons.add), label: const Text('Create task')),
       const SizedBox(height: 20),
       const Text('Coming up', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
       const SizedBox(height: 10),
       _card(child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.menu_book_outlined, color: primary), title: Text(_child == 'Alex' ? 'Finish homework' : 'Reading time'), subtitle: Text('$_child • Due in 20 min'))),
-      if (_assigned.isNotEmpty) ...[
-        const SizedBox(height: 18),
-        const Text('Assigned in this demo', style: TextStyle(fontWeight: FontWeight.bold)),
-        ..._assigned.map((title) => ListTile(leading: const Icon(Icons.check_circle_outline), title: Text(title))),
-      ],
+      const Text('Sample family • Task changes are local to this session.'),
       const SizedBox(height: 20),
       const Text('Needs your attention', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
       const SizedBox(height: 10),

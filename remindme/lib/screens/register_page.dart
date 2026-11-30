@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../auth_service.dart';
 import 'home_page.dart';
+import 'login_page.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -15,7 +16,9 @@ class _RegisterPageState extends State<RegisterPage> {
   static const _requirementGreen = Color(0xFF2E7D32);
 
   final _formKey = GlobalKey<FormState>();
+  final _passwordFocus = FocusNode();
   final _nameController = TextEditingController();
+  final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -26,9 +29,17 @@ class _RegisterPageState extends State<RegisterPage> {
   bool _obscureConfirmPassword = true;
 
   @override
+  void initState() {
+    super.initState();
+    _passwordFocus.addListener(() => setState(() {}));
+  }
+
+  @override
   void dispose() {
+    _passwordFocus.dispose();
     _nameController.dispose();
     _emailController.dispose();
+    _usernameController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
@@ -44,7 +55,7 @@ class _RegisterPageState extends State<RegisterPage> {
   String? _validateEmail(String? value) {
     final requiredError = _validateRequired(value, 'Email');
     if (requiredError != null) return requiredError;
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value!.trim())) {
+    if (!RegExp(r'^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)*\.[A-Za-z]{2,}$').hasMatch(value!)) {
       return 'Enter a valid email address';
     }
     return null;
@@ -53,7 +64,7 @@ class _RegisterPageState extends State<RegisterPage> {
   String? _validatePassword(String? value) {
     final requiredError = _validateRequired(value, 'Password');
     if (requiredError != null) return requiredError;
-    if (value!.length < 8) return 'Use at least 8 characters';
+    if (value!.length <= 8) return 'Use more than 8 characters';
     if (!value.contains(RegExp(r'[A-Z]'))) {
       return 'Include at least one uppercase letter';
     }
@@ -71,7 +82,7 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 
   Future<void> _register() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isLoading || !_formKey.currentState!.validate()) return;
 
     final accountType = _selectedAccountType;
     if (accountType == null) return;
@@ -81,6 +92,7 @@ class _RegisterPageState extends State<RegisterPage> {
       final user = await AuthService().registerAccount(
         name: _nameController.text,
         email: _emailController.text,
+        username: _usernameController.text,
         password: _passwordController.text,
         accountType: accountType,
       );
@@ -110,6 +122,7 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 
   void _showError(String message) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
@@ -154,7 +167,26 @@ class _RegisterPageState extends State<RegisterPage> {
                   prefixIcon: Icon(Icons.badge_outlined),
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) => _validateRequired(value, 'Name'),
+                validator: (value) {
+                  final error = _validateRequired(value, 'Name');
+                  if (error != null) return error;
+                  return RegExp(r'\p{L}', unicode: true).allMatches(value!).length < 2
+                      ? 'Enter at least two letters'
+                      : null;
+                },
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _usernameController,
+                enabled: !_isLoading,
+                autocorrect: false,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Username',
+                  prefixIcon: Icon(Icons.alternate_email),
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) => _validateRequired(value, 'Username'),
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -173,6 +205,7 @@ class _RegisterPageState extends State<RegisterPage> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _passwordController,
+                focusNode: _passwordFocus,
                 enabled: !_isLoading,
                 obscureText: _obscurePassword,
                 textInputAction: TextInputAction.next,
@@ -194,15 +227,15 @@ class _RegisterPageState extends State<RegisterPage> {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 8),
-              _buildPasswordRequirement(
-                'At least 8 characters',
-                _passwordController.text.length >= 8,
+              if (_passwordFocus.hasFocus) _buildPasswordRequirement(
+                'More than 8 characters',
+                _passwordController.text.length > 8,
               ),
-              _buildPasswordRequirement(
+              if (_passwordFocus.hasFocus) _buildPasswordRequirement(
                 'At least one uppercase letter',
                 _passwordController.text.contains(RegExp(r'[A-Z]')),
               ),
-              _buildPasswordRequirement(
+              if (_passwordFocus.hasFocus) _buildPasswordRequirement(
                 'At least one number',
                 _passwordController.text.contains(RegExp(r'[0-9]')),
               ),
@@ -270,6 +303,12 @@ class _RegisterPageState extends State<RegisterPage> {
                           style: TextStyle(fontSize: 17),
                         ),
                 ),
+              ),
+              TextButton(
+                onPressed: _isLoading ? null : () => Navigator.of(context).pushReplacement(
+                  MaterialPageRoute<void>(builder: (_) => const LoginPage()),
+                ),
+                child: const Text('Have an account? Sign in'),
               ),
             ],
           ),
