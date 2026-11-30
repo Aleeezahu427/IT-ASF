@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../auth_service.dart';
 
 class CreateChildAccountPage extends StatefulWidget {
@@ -10,7 +11,6 @@ class CreateChildAccountPage extends StatefulWidget {
 
 class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
   final _formKey = GlobalKey<FormState>();
-  final _passwordFocus = FocusNode();
   final _nameController = TextEditingController();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -20,14 +20,7 @@ class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
   bool _obscureConfirmPassword = true;
 
   @override
-  void initState() {
-    super.initState();
-    _passwordFocus.addListener(() => setState(() {}));
-  }
-
-  @override
   void dispose() {
-    _passwordFocus.dispose();
     _nameController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
@@ -53,57 +46,52 @@ class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
     return null;
   }
 
-Future<void> _createChildAccount() async {
-  if (_isLoading || !_formKey.currentState!.validate()) {
-    return;
+  Future<void> _createChildAccount() async {
+    if (_isLoading || !_formKey.currentState!.validate()) {
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    try {
+      await AuthService().addChild(
+        name: _nameController.text.trim(),
+        username: _usernameController.text.trim(),
+        password: _passwordController.text,
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Child account created successfully.')),
+      );
+
+      Navigator.pop(context);
+    } on StateError catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    } on ArgumentError catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.message ?? 'Invalid account information.'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Child account error: $error'),
+          duration: const Duration(seconds: 8),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
-
-  setState(() => _isLoading = true);
-  try {
-    await AuthService().addChild(
-      name: _nameController.text.trim(),
-      username: _usernameController.text.trim(),
-      password: _passwordController.text,
-    );
-
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Child account created successfully.'),
-      ),
-    );
-
-    Navigator.pop(context);
-  } on StateError catch (error) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(error.message),
-      ),
-    );
-  } on ArgumentError catch (error) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(error.message ?? 'Invalid account information.'),
-      ),
-    );
-  } catch (error) {
-  if (!mounted) return;
-
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text('Child account error: $error'),
-      duration: const Duration(seconds: 8),
-    ),
-  );
-  } finally {
-    if (mounted) setState(() => _isLoading = false);
-  }
-}
 
   @override
   Widget build(BuildContext context) {
@@ -143,7 +131,11 @@ Future<void> _createChildAccount() async {
                 validator: (value) {
                   final error = _validateRequired(value, 'Full name');
                   if (error != null) return error;
-                  return RegExp(r'\p{L}', unicode: true).allMatches(value!).length < 2
+                  return RegExp(
+                            r'\p{L}',
+                            unicode: true,
+                          ).allMatches(value!).length <
+                          2
                       ? 'Enter at least two letters'
                       : null;
                 },
@@ -166,7 +158,6 @@ Future<void> _createChildAccount() async {
               TextFormField(
                 controller: _passwordController,
                 enabled: !_isLoading,
-                focusNode: _passwordFocus,
                 obscureText: _obscurePassword,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
@@ -187,15 +178,15 @@ Future<void> _createChildAccount() async {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 8),
-              if (_passwordFocus.hasFocus) _buildPasswordRequirement(
+              _buildPasswordRequirement(
                 'More than 8 characters',
                 _passwordController.text.length > 8,
               ),
-              if (_passwordFocus.hasFocus) _buildPasswordRequirement(
+              _buildPasswordRequirement(
                 'At least one uppercase letter',
                 _passwordController.text.contains(RegExp(r'[A-Z]')),
               ),
-              if (_passwordFocus.hasFocus) _buildPasswordRequirement(
+              _buildPasswordRequirement(
                 'At least one number',
                 _passwordController.text.contains(RegExp(r'[0-9]')),
               ),
@@ -204,6 +195,7 @@ Future<void> _createChildAccount() async {
                 controller: _confirmPasswordController,
                 enabled: !_isLoading,
                 obscureText: _obscureConfirmPassword,
+                textInputAction: TextInputAction.done,
                 decoration: InputDecoration(
                   labelText: 'Confirm password',
                   prefixIcon: const Icon(Icons.lock_outline),
