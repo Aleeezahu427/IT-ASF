@@ -1,20 +1,21 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 
-import '../auth_service.dart';
 import '../app_theme.dart';
+import '../auth_service.dart';
 import '../widgets/parent_child_selector.dart';
 import '../widgets/profile_editor_card.dart';
-import 'account_type_selection_page.dart';
 import 'account_settings_page.dart';
+import 'account_type_selection_page.dart';
 import 'create_child_account_page.dart';
 import 'manage_child_accounts_page.dart';
 
 class ParentHomePage extends StatefulWidget {
   const ParentHomePage({super.key, required this.name, this.demoMode = false});
+
   final String name;
   final bool demoMode;
 
@@ -31,7 +32,8 @@ class _ParentHomePageState extends State<ParentHomePage> {
   String? _selectedChildUid;
   String? _childrenError;
   bool _childrenLoading = false;
-  final _pages = ['Home', 'Tasks', 'Routines', 'Rewards', 'Profile'];
+
+  static const _pages = ['Home', 'Tasks', 'Routines', 'Rewards', 'Profile'];
 
   @override
   void initState() {
@@ -53,10 +55,10 @@ class _ParentHomePageState extends State<ParentHomePage> {
         (snapshot) {
           if (!mounted) return;
           final children = snapshot.docs
-              .map((document) => ParentChildAccount.fromData(
-                    document.id,
-                    document.data(),
-                  ))
+              .map(
+                (document) =>
+                    ParentChildAccount.fromData(document.id, document.data()),
+              )
               .toList();
           setState(() {
             _children
@@ -97,25 +99,19 @@ class _ParentHomePageState extends State<ParentHomePage> {
 
   Future<void> _openAccountSettings() async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => const AccountSettingsPage(),
-      ),
+      MaterialPageRoute<void>(builder: (_) => const AccountSettingsPage()),
     );
   }
 
   void _createChildAccount() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const CreateChildAccountPage(),
-      ),
+      MaterialPageRoute<void>(builder: (_) => const CreateChildAccountPage()),
     );
   }
 
   void _manageChildAccounts() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const ManageChildAccountsPage(),
-      ),
+      MaterialPageRoute<void>(builder: (_) => const ManageChildAccountsPage()),
     );
   }
 
@@ -146,9 +142,8 @@ class _ParentHomePageState extends State<ParentHomePage> {
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not log out: $error')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not log out: $error')));
     }
   }
 
@@ -156,12 +151,75 @@ class _ParentHomePageState extends State<ParentHomePage> {
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
     final selectedChild = _selectedChild;
+
     return Scaffold(
-    backgroundColor: const Color(0xFFF2F7F6),
-    appBar: AppBar(backgroundColor: const Color(0xFFF2F7F6), title: const Text('RemindMe', style: TextStyle(fontWeight: FontWeight.bold))),
-    body: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: _tab == 0
-      ? _homeContent(primary, selectedChild)
-      : _tab == 4 ? [
+      backgroundColor: const Color(0xFFF2F7F6),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFFF2F7F6),
+        title: const Text(
+          'RemindMe',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: _tab == 0
+              ? _homeContent(primary, selectedChild)
+              : _tab == 4
+              ? _profileContent(primary)
+              : [
+                  Text(
+                    _pages[_tab],
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  _card(
+                    child: Column(
+                      children: [
+                        const Icon(Icons.construction, size: 40),
+                        const SizedBox(height: 16),
+                        Text('Parent ${_pages[_tab]} page coming soon'),
+                        const Text(
+                          'Navigation placeholder for the team’s future page.',
+                          textAlign: TextAlign.center,
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() => _tab = 0),
+                          child: const Text('Back to Home'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (index) => setState(() => _tab = index),
+        indicatorColor: const Color(0xFFCFEBE4),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.checklist), label: 'Tasks'),
+          NavigationDestination(icon: Icon(Icons.repeat), label: 'Routines'),
+          NavigationDestination(
+            icon: Icon(Icons.card_giftcard_outlined),
+            label: 'Rewards',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _profileContent(Color primary) {
+    return [
       ProfileEditorCard(
         initialName: _name,
         onNameChanged: (name) => setState(() => _name = name),
@@ -267,25 +325,10 @@ class _ParentHomePageState extends State<ParentHomePage> {
         trailing: const Icon(Icons.chevron_right),
         onTap: _logout,
       ),
-    ] : [
-      Text(_pages[_tab], style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 24),
-      _card(child: Column(children: [const Icon(Icons.construction, size: 40), const SizedBox(height: 16), Text('Parent ${_pages[_tab]} page coming soon'), const Text('Navigation placeholder for the team’s future page.', textAlign: TextAlign.center), TextButton(onPressed: () => setState(() => _tab = 0), child: const Text('Back to Home'))])),
-    ])),
-    bottomNavigationBar: NavigationBar(selectedIndex: _tab, onDestinationSelected: (index) => setState(() => _tab = index), indicatorColor: const Color(0xFFCFEBE4), destinations: const [
-      NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
-      NavigationDestination(icon: Icon(Icons.checklist), label: 'Tasks'),
-      NavigationDestination(icon: Icon(Icons.repeat), label: 'Routines'),
-      NavigationDestination(icon: Icon(Icons.card_giftcard_outlined), label: 'Rewards'),
-      NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
-    ]),
-    );
+    ];
   }
 
-  List<Widget> _homeContent(
-    Color primary,
-    ParentChildAccount? selectedChild,
-  ) {
+  List<Widget> _homeContent(Color primary, ParentChildAccount? selectedChild) {
     return [
       Text(
         'Hi, $_name!',
@@ -356,7 +399,10 @@ class _ParentHomePageState extends State<ParentHomePage> {
           color: const Color(0xFFFFF1D8),
           child: const ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.card_giftcard_outlined, color: Color(0xFF906100)),
+            leading: Icon(
+              Icons.card_giftcard_outlined,
+              color: Color(0xFF906100),
+            ),
             title: Text('Request status will appear here.'),
           ),
         ),
@@ -375,5 +421,14 @@ class _ParentHomePageState extends State<ParentHomePage> {
     ];
   }
 
-  Widget _card({required Widget child, Color color = Colors.white}) => Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)), child: child);
+  Widget _card({required Widget child, Color color = Colors.white}) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: child,
+    );
+  }
 }
