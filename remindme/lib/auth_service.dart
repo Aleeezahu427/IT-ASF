@@ -228,8 +228,12 @@ class AuthService {
     throw ArgumentError('Username cannot be empty.');
   }
 
-  if (password.length < 8) {
-    throw ArgumentError('Password must be at least 8 characters.');
+  if (password.length <= 8 ||
+      !password.contains(RegExp(r'[A-Z]')) ||
+      !password.contains(RegExp(r'[0-9]'))) {
+    throw ArgumentError(
+      'Password must have more than 8 characters, an uppercase letter and a number.',
+    );
   }
 
   // Check whether this username is already being used.
