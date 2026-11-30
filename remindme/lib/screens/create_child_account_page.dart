@@ -15,6 +15,7 @@ class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  bool _isLoading = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
 
@@ -53,10 +54,11 @@ class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
   }
 
 Future<void> _createChildAccount() async {
-  if (!_formKey.currentState!.validate()) {
+  if (_isLoading || !_formKey.currentState!.validate()) {
     return;
   }
 
+  setState(() => _isLoading = true);
   try {
     await AuthService().addChild(
       name: _nameController.text.trim(),
@@ -98,7 +100,9 @@ Future<void> _createChildAccount() async {
       duration: const Duration(seconds: 8),
     ),
   );
-}
+  } finally {
+    if (mounted) setState(() => _isLoading = false);
+  }
 }
 
   @override
@@ -128,6 +132,7 @@ Future<void> _createChildAccount() async {
               const SizedBox(height: 24),
               TextFormField(
                 controller: _nameController,
+                enabled: !_isLoading,
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
@@ -138,12 +143,15 @@ Future<void> _createChildAccount() async {
                 validator: (value) {
                   final error = _validateRequired(value, 'Full name');
                   if (error != null) return error;
-                  return value!.trim().length < 2 ? 'Enter at least two characters' : null;
+                  return RegExp(r'\p{L}', unicode: true).allMatches(value!).length < 2
+                      ? 'Enter at least two letters'
+                      : null;
                 },
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _usernameController,
+                enabled: !_isLoading,
                 autocorrect: false,
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
@@ -157,6 +165,7 @@ Future<void> _createChildAccount() async {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _passwordController,
+                enabled: !_isLoading,
                 focusNode: _passwordFocus,
                 obscureText: _obscurePassword,
                 textInputAction: TextInputAction.next,
@@ -193,6 +202,7 @@ Future<void> _createChildAccount() async {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _confirmPasswordController,
+                enabled: !_isLoading,
                 obscureText: _obscureConfirmPassword,
                 decoration: InputDecoration(
                   labelText: 'Confirm password',
@@ -223,12 +233,18 @@ Future<void> _createChildAccount() async {
               ),
               const SizedBox(height: 24),
               FilledButton(
-                onPressed: _createChildAccount,
+                onPressed: _isLoading ? null : _createChildAccount,
                 style: FilledButton.styleFrom(
                   backgroundColor: primary,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
-                child: const Text('Create account'),
+                child: _isLoading
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Create account'),
               ),
             ],
           ),
