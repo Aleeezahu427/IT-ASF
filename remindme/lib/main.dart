@@ -3,25 +3,29 @@ import 'package:firebase_core/firebase_core.dart';
 
 import 'app_theme.dart';
 import 'firebase_options.dart';
-import 'screens/account_type_selection_page.dart';
+import 'screens/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppThemeSettings.load();
 
+  Object? firebaseInitializationError;
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
-  } catch (e) {
-    debugPrint('Firebase initialization note: $e');
+  } catch (error) {
+    firebaseInitializationError = error;
+    debugPrint('Firebase initialization failed: $error');
   }
 
-  runApp(const MyApp());
+  runApp(MyApp(firebaseInitializationError: firebaseInitializationError));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.firebaseInitializationError});
+
+  final Object? firebaseInitializationError;
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +76,42 @@ class MyApp extends StatelessWidget {
             );
           },
         ),
-        home: const AccountTypeSelectionPage(),
+        home: firebaseInitializationError == null
+            ? const SplashScreen()
+            : _FirebaseSetupErrorPage(
+                error: firebaseInitializationError.toString(),
+              ),
+      ),
+    );
+  }
+}
+
+class _FirebaseSetupErrorPage extends StatelessWidget {
+  const _FirebaseSetupErrorPage({required this.error});
+
+  final String error;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off_outlined, size: 48),
+              const SizedBox(height: 16),
+              const Text(
+                'Firebase is not configured for this platform.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              Text(error, textAlign: TextAlign.center),
+            ],
+          ),
+        ),
       ),
     );
   }

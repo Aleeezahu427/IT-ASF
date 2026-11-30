@@ -63,20 +63,6 @@ class AccountTypeSelectionPage extends StatelessWidget {
                     style: TextStyle(color: Colors.black54, fontSize: 16),
                   ),
                   const SizedBox(height: 32),
-                  FilledButton.icon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const ChildLoginPage(),
-                      ),
-                    ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: primary,
-                      padding: const EdgeInsets.symmetric(vertical: 18),
-                    ),
-                    icon: const Icon(Icons.child_care),
-                    label: const Text('I’m a kid'),
-                  ),
-                  const SizedBox(height: 16),
                   OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
@@ -89,6 +75,20 @@ class AccountTypeSelectionPage extends StatelessWidget {
                     ),
                     icon: const Icon(Icons.family_restroom),
                     label: const Text('Parent / Independent'),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ChildLoginPage(),
+                      ),
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: primary,
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                    ),
+                    icon: const Icon(Icons.child_care),
+                    label: const Text('I’m a kid'),
                   ),
                 ],
               ),

@@ -10,15 +10,24 @@ class CreateChildAccountPage extends StatefulWidget {
 
 class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
   final _formKey = GlobalKey<FormState>();
+  final _passwordFocus = FocusNode();
   final _nameController = TextEditingController();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  bool _isLoading = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
 
   @override
+  void initState() {
+    super.initState();
+    _passwordFocus.addListener(() => setState(() {}));
+  }
+
+  @override
   void dispose() {
+    _passwordFocus.dispose();
     _nameController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
@@ -34,7 +43,7 @@ class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
   String? _validatePassword(String? value) {
     final requiredError = _validateRequired(value, 'Password');
     if (requiredError != null) return requiredError;
-    if (value!.length < 8) return 'Use at least 8 characters';
+    if (value!.length <= 8) return 'Use more than 8 characters';
     if (!value.contains(RegExp(r'[A-Z]'))) {
       return 'Include at least one uppercase letter';
     }
@@ -45,10 +54,11 @@ class _CreateChildAccountPageState extends State<CreateChildAccountPage> {
   }
 
 Future<void> _createChildAccount() async {
-  if (!_formKey.currentState!.validate()) {
+  if (_isLoading || !_formKey.currentState!.validate()) {
     return;
   }
 
+  setState(() => _isLoading = true);
   try {
     await AuthService().addChild(
       name: _nameController.text.trim(),
@@ -90,7 +100,9 @@ Future<void> _createChildAccount() async {
       duration: const Duration(seconds: 8),
     ),
   );
-}
+  } finally {
+    if (mounted) setState(() => _isLoading = false);
+  }
 }
 
   @override
@@ -120,6 +132,7 @@ Future<void> _createChildAccount() async {
               const SizedBox(height: 24),
               TextFormField(
                 controller: _nameController,
+                enabled: !_isLoading,
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
@@ -127,11 +140,18 @@ Future<void> _createChildAccount() async {
                   prefixIcon: Icon(Icons.badge_outlined),
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) => _validateRequired(value, 'Full name'),
+                validator: (value) {
+                  final error = _validateRequired(value, 'Full name');
+                  if (error != null) return error;
+                  return RegExp(r'\p{L}', unicode: true).allMatches(value!).length < 2
+                      ? 'Enter at least two letters'
+                      : null;
+                },
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _usernameController,
+                enabled: !_isLoading,
                 autocorrect: false,
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
@@ -145,6 +165,8 @@ Future<void> _createChildAccount() async {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _passwordController,
+                enabled: !_isLoading,
+                focusNode: _passwordFocus,
                 obscureText: _obscurePassword,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
@@ -165,21 +187,22 @@ Future<void> _createChildAccount() async {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 8),
-              _buildPasswordRequirement(
-                'At least 8 characters',
-                _passwordController.text.length >= 8,
+              if (_passwordFocus.hasFocus) _buildPasswordRequirement(
+                'More than 8 characters',
+                _passwordController.text.length > 8,
               ),
-              _buildPasswordRequirement(
+              if (_passwordFocus.hasFocus) _buildPasswordRequirement(
                 'At least one uppercase letter',
                 _passwordController.text.contains(RegExp(r'[A-Z]')),
               ),
-              _buildPasswordRequirement(
+              if (_passwordFocus.hasFocus) _buildPasswordRequirement(
                 'At least one number',
                 _passwordController.text.contains(RegExp(r'[0-9]')),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _confirmPasswordController,
+                enabled: !_isLoading,
                 obscureText: _obscureConfirmPassword,
                 decoration: InputDecoration(
                   labelText: 'Confirm password',
@@ -210,12 +233,18 @@ Future<void> _createChildAccount() async {
               ),
               const SizedBox(height: 24),
               FilledButton(
-                onPressed: _createChildAccount,
+                onPressed: _isLoading ? null : _createChildAccount,
                 style: FilledButton.styleFrom(
                   backgroundColor: primary,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
-                child: const Text('Create account'),
+                child: _isLoading
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Create account'),
               ),
             ],
           ),

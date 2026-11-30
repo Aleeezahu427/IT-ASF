@@ -40,7 +40,10 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openAccountSettings() async {
     final updatedName = await Navigator.of(context).push<String>(
       MaterialPageRoute<String>(
-        builder: (_) => AccountSettingsPage(name: _displayName),
+        builder: (_) => AccountSettingsPage(
+          name: _displayName,
+          showChildAccounts: widget.role.toLowerCase() == 'parent',
+        ),
       ),
     );
     if (!mounted || updatedName == null) return;

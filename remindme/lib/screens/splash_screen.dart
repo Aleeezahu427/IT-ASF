@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
+import '../auth_service.dart';
 import 'account_type_selection_page.dart';
 import 'home_page.dart';
 
@@ -11,6 +13,8 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
+  String? _restoreError;
+
   @override
   void initState() {
     super.initState();
@@ -18,41 +22,104 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _navigateToNextScreen() async {
-    await Future.delayed(const Duration(milliseconds: 2500));
-
-    if (!mounted) return;
-
     try {
-      final currentUser = FirebaseAuth.instance.currentUser;
+      final user = await FirebaseAuth.instance.authStateChanges().first;
+      if (!mounted) return;
 
-      if (currentUser != null) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (context) => HomePage(
-              user: currentUser,
-              role: 'User',
-            ),
-          ),
-        );
+      if (user == null) {
+        _showAccountTypeSelection();
         return;
       }
-    } catch (e) {
-      debugPrint('Firebase auth check note: $e');
-    }
 
-    if (mounted) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const AccountTypeSelectionPage(),
+      final profile = await AuthService().getMyProfile();
+      if (!mounted) return;
+      if (profile == null) {
+        throw StateError('Your Firebase profile could not be found.');
+      }
+
+      final roleValue = profile['role'];
+      if (roleValue is! String) {
+        throw StateError('Your account type is missing from your profile.');
+      }
+      final role = roleValue.toLowerCase();
+      if (role != 'parent' && role != 'independent') {
+        throw StateError('This account type cannot be restored automatically.');
+      }
+
+      final profileName = profile['name'];
+      final name = profileName is String && profileName.trim().isNotEmpty
+          ? profileName.trim()
+          : user.displayName?.trim().isNotEmpty == true
+          ? user.displayName!.trim()
+          : user.email?.split('@').first ?? 'there';
+
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => HomePage(user: user, name: name, role: role),
         ),
       );
+    } catch (error) {
+      if (!mounted) return;
+      debugPrint('Could not restore Firebase sign-in: $error');
+      setState(() => _restoreError = error.toString());
+    }
+  }
+
+  void _showAccountTypeSelection() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => const AccountTypeSelectionPage()),
+    );
+  }
+
+  Future<void> _signOutAndShowLogin() async {
+    try {
+      await FirebaseAuth.instance.signOut();
+      if (!mounted) return;
+      _showAccountTypeSelection();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _restoreError = 'Could not sign out: $error');
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final error = _restoreError;
+    if (error != null) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Could not restore your sign-in.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                Text(error, textAlign: TextAlign.center),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () {
+                    setState(() => _restoreError = null);
+                    _navigateToNextScreen();
+                  },
+                  child: const Text('Try again'),
+                ),
+                TextButton(
+                  onPressed: _signOutAndShowLogin,
+                  child: const Text('Sign out and go to login'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.white,
       body: Center(
@@ -73,10 +140,7 @@ class _SplashScreenState extends State<SplashScreen> {
               },
             ),
             const SizedBox(height: 32),
-
-            const CircularProgressIndicator(
-              color: Color(0xFF4B83EB),
-            ),
+            const CircularProgressIndicator(color: Color(0xFF4B83EB)),
           ],
         ),
       ),
