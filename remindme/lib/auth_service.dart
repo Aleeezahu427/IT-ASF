@@ -282,10 +282,7 @@ class AuthService {
       return null;
     }
 
-    final document = await _db
-        .collection('users')
-        .doc(user.uid)
-        .get();
+    final document = await _db.collection('users').doc(user.uid).get();
 
     return document.data();
   }
@@ -374,8 +371,10 @@ class AuthService {
               ? start + 450
               : documentsToRestore.length;
           final batch = _db.batch();
-          for (final (reference, data)
-              in documentsToRestore.sublist(start, end)) {
+          for (final (reference, data) in documentsToRestore.sublist(
+            start,
+            end,
+          )) {
             batch.set(reference, data);
           }
           await batch.commit();
@@ -415,110 +414,177 @@ class AuthService {
 
   // Add a child profile under the signed-in parent
   Future<void> addChild({
-  required String name,
-  required String username,
-  required String password,
-}) async {
-  final parent = _auth.currentUser;
+    required String name,
+    required String username,
+    required String password,
+  }) async {
+    final parent = _auth.currentUser;
 
-  if (parent == null) {
-    throw Exception('You must be logged in to add a child.');
-  }
-
-  final normalizedUsername = username.trim().toLowerCase();
-
-  if (normalizedUsername.isEmpty) {
-    throw ArgumentError('Username cannot be empty.');
-  }
-
-  if (password.length <= 8 ||
-      !password.contains(RegExp(r'[A-Z]')) ||
-      !password.contains(RegExp(r'[0-9]'))) {
-    throw ArgumentError(
-      'Password must have more than 8 characters, an uppercase letter and a number.',
-    );
-  }
-
-  // Check whether this username is already being used.
-  final usernameRef =
-      _db.collection('usernames').doc(normalizedUsername);
-
-  final usernameSnapshot = await usernameRef.get();
-
-  if (usernameSnapshot.exists) {
-    throw StateError('That username is already taken.');
-  }
-
-  // Create a separate Firebase App so the parent stays logged in.
-  final childAppName =
-      'childAccount_${DateTime.now().microsecondsSinceEpoch}';
-
-  final childApp = await Firebase.initializeApp(
-    name: childAppName,
-    options: Firebase.app().options,
-  );
-
-  try {
-    final childAuth = FirebaseAuth.instanceFor(app: childApp);
-
-    // Firebase Email/Password requires an email.
-    // The child never needs to see or use this email.
-    final childEmail = '$normalizedUsername@$childEmailDomain';
-
-    final credential = await childAuth.createUserWithEmailAndPassword(
-      email: childEmail,
-      password: password,
-    );
-
-    final child = credential.user;
-
-    if (child == null) {
-      throw Exception('Child account creation failed.');
+    if (parent == null) {
+      throw Exception('You must be logged in to add a child.');
     }
 
-    await child.updateDisplayName(name.trim());
+    final normalizedUsername = username.trim().toLowerCase();
 
-    // Save the child's profile under the parent's account.
+    if (normalizedUsername.isEmpty) {
+      throw ArgumentError('Username cannot be empty.');
+    }
+
+    if (password.length <= 8 ||
+        !password.contains(RegExp(r'[A-Z]')) ||
+        !password.contains(RegExp(r'[0-9]'))) {
+      throw ArgumentError(
+        'Password must have more than 8 characters, an uppercase letter and a number.',
+      );
+    }
+
+    // Check whether this username is already being used.
+    final usernameRef = _db.collection('usernames').doc(normalizedUsername);
+
+    final usernameSnapshot = await usernameRef.get();
+
+    if (usernameSnapshot.exists) {
+      throw StateError('That username is already taken.');
+    }
+
+    // Create a separate Firebase App so the parent stays logged in.
+    final childAppName =
+        'childAccount_${DateTime.now().microsecondsSinceEpoch}';
+
+    final childApp = await Firebase.initializeApp(
+      name: childAppName,
+      options: Firebase.app().options,
+    );
+
+    try {
+      final childAuth = FirebaseAuth.instanceFor(app: childApp);
+
+      // Firebase Email/Password requires an email.
+      // The child never needs to see or use this email.
+      final childEmail = '$normalizedUsername@$childEmailDomain';
+
+      final credential = await childAuth.createUserWithEmailAndPassword(
+        email: childEmail,
+        password: password,
+      );
+
+      final child = credential.user;
+
+      if (child == null) {
+        throw Exception('Child account creation failed.');
+      }
+
+      await child.updateDisplayName(name.trim());
+
+      // Save the child's profile under the parent's account.
+      await _db
+          .collection('users')
+          .doc(parent.uid)
+          .collection('children')
+          .doc(child.uid)
+          .set({
+            'name': name.trim(),
+            'username': normalizedUsername,
+            'role': 'child',
+            'parentUid': parent.uid,
+            'authUid': child.uid,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+
+      // Create a lookup record for the child's username.
+      await usernameRef.set({
+        'uid': child.uid,
+        'parentUid': parent.uid,
+        'role': 'child',
+      });
+    } catch (error) {
+      // If the Firestore setup fails after creating the Firebase
+      // account, remove the newly-created child account.
+      try {
+        await FirebaseAuth.instanceFor(app: childApp).currentUser?.delete();
+      } catch (_) {
+        // Keep the original error.
+      }
+
+      rethrow;
+    } finally {
+      // Close the temporary Firebase app.
+      await childApp.delete();
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getMyChildren() async {
+    final parent = _auth.currentUser;
+
+    if (parent == null) {
+      throw Exception('You must be logged in to view children.');
+    }
+
+    final snapshot = await _db
+        .collection('users')
+        .doc(parent.uid)
+        .collection('children')
+        .get();
+
+    return snapshot.docs.map((doc) {
+      final data = doc.data();
+
+      return {
+        'id': doc.id,
+        'name': data['name'] ?? '',
+        'username': data['username'] ?? '',
+        'role': data['role'] ?? 'child',
+      };
+    }).toList();
+  }
+
+  Future<void> addTask({
+    required String childUid,
+    required String title,
+    required String description,
+    required int points,
+    required int timeLimitMinutes,
+  }) async {
+    final parent = _auth.currentUser;
+
+    if (parent == null) {
+      throw Exception('You must be logged in to create a task.');
+    }
+
+    if (title.trim().isEmpty) {
+      throw ArgumentError('Task title cannot be empty.');
+    }
+
+    if (points < 0) {
+      throw ArgumentError('Points cannot be negative.');
+    }
+
+    if (timeLimitMinutes <= 0) {
+      throw ArgumentError('Time limit must be greater than 0.');
+    }
+
     await _db
         .collection('users')
         .doc(parent.uid)
         .collection('children')
-        .doc(child.uid)
-        .set({
-      'name': name.trim(),
-      'username': normalizedUsername,
-      'role': 'child',
-      'parentUid': parent.uid,
-      'authUid': child.uid,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-
-    // Create a lookup record for the child's username.
-    await usernameRef.set({
-      'uid': child.uid,
-      'parentUid': parent.uid,
-      'role': 'child',
-    });
-  } catch (error) {
-    // If the Firestore setup fails after creating the Firebase
-    // account, remove the newly-created child account.
-    try {
-      await FirebaseAuth.instanceFor(app: childApp)
-          .currentUser
-          ?.delete();
-    } catch (_) {
-      // Keep the original error.
-    }
-
-    rethrow;
-  } finally {
-    // Close the temporary Firebase app.
-    await childApp.delete();
+        .doc(childUid)
+        .collection('tasks')
+        .add({
+          'title': title.trim(),
+          'description': description.trim(),
+          'points': points,
+          'timeLimitMinutes': timeLimitMinutes,
+          'createdBy': parent.uid,
+          'createdAt': FieldValue.serverTimestamp(),
+          'completed': false,
+          'completedAt': null,
+          'startedAt': null,
+        });
   }
-}
 
   Stream<QuerySnapshot<Map<String, dynamic>>> watchChildAccounts() {
     final parent = _requireCurrentUser();
+
     return _db
         .collection('users')
         .doc(parent.uid)
@@ -582,9 +648,7 @@ class AuthService {
 
   // Send a password reset email
   Future<void> resetPassword(String email) async {
-    await _auth.sendPasswordResetEmail(
-      email: email.trim(),
-    );
+    await _auth.sendPasswordResetEmail(email: email.trim());
   }
 
   // Log out

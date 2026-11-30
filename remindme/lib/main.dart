@@ -64,7 +64,6 @@ class MyApp extends StatelessWidget {
                             size: const Size(374, 828),
                             padding: EdgeInsets.zero,
                             viewPadding: EdgeInsets.zero,
-                            viewInsets: EdgeInsets.zero,
                           ),
                           child: child!,
                         ),
